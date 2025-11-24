@@ -1,0 +1,22 @@
+{
+  "dataset_type": "org_onboarding",
+  "num_graphs": 25,
+  "departments": [
+    "Engineering",
+    "Sales",
+    "Marketing",
+    "HR",
+    "Support"
+  ],
+  "sizes": [
+    250,
+    150,
+    120,
+    80,
+    100
+  ],
+  "p_in": 0.12,
+  "p_out": 0.02,
+  "attr_dim": 6,
+  "noise": 0.12
+}

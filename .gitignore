@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.eggs/
+
+# Environments
+soccomp/
+venv/
+.env
+
+# Data/Results (uncomment to ignore generated data/results)
+# data/
+# results/
+
+# OS/Editor
+.DS_Store
+.ipynb_checkpoints/
+*.log
+*.sqlite
+*.db
+
+# Build
+build/
+dist/
+*.so
+*.dll
+*.dylib
+
+# LaTeX
+*.aux
+*.out
+*.toc
+*.log
+*.pdf

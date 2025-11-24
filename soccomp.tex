@@ -1,0 +1,240 @@
+% !TEX root = ./soccomp.tex
+\documentclass[11pt]{article}
+
+% ----------------------------------------------------------
+% PACKAGES
+% ----------------------------------------------------------
+\usepackage[margin=1in]{geometry}
+\usepackage{times}
+\usepackage{graphicx} % simple, no draft mode
+\usepackage{float}
+\usepackage{amsmath, amssymb}
+\usepackage[hidelinks]{hyperref}
+\usepackage{booktabs}
+\usepackage{multirow}
+
+% ----------------------------------------------------------
+% TITLE
+% ----------------------------------------------------------
+\title{
+{\Large\bf Onboarding as Network Perturbation:}\\
+{\large Information-Efficient Prediction of Newcomer Cluster Affinities}
+}
+
+\author{
+Your Name(s) \\
+Social Computing Course \\
+Your University \\
+\texttt{your-email@domain.com}
+}
+
+\date{\today}
+
+% ----------------------------------------------------------
+% DOCUMENT
+% ----------------------------------------------------------
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Understanding how newcomers integrate into an existing social network is a central problem in social computing. This work studies the setting where the underlying network is well-clustered and relatively stable, and a new outsider node joins with limited observable information. We ask three key questions: (1) How accurately can we predict the newcomer’s cluster affinity under partial information? (2) How much information is required for reliable prediction? (3) How does the onboarding process perturb the structure of the existing network?
+
+To answer these, we design a synthetic benchmark using Stochastic Block Models (SBM), define four information regimes (prior-only, attribute-only, edge-only, and hybrid), implement multiple prediction algorithms, and measure how onboarding affects modularity and community stability.
+
+All code, data generation tools, and plots are included with this submission.
+\end{abstract}
+
+% ----------------------------------------------------------
+\section{Introduction}
+% ----------------------------------------------------------
+
+Social networks continuously evolve as newcomers join and form new ties. Platforms such as Reddit, Discord, and Twitter rely heavily on correctly inferring where a newcomer ``fits'' — which existing community they are aligned with, which cluster they will join, and how their integration perturbs the rest of the network.
+
+We explore:
+
+\begin{itemize}
+    \item \textbf{RQ1: Affinity Prediction} — How accurately can we predict a newcomer's cluster affinity given limited information?
+    \item \textbf{RQ2: Information Requirement} — How much information is needed for high‐confidence predictions?
+    \item \textbf{RQ3: Structural Impact} — How does onboarding perturb modularity and cluster boundaries?
+\end{itemize}
+
+% ----------------------------------------------------------
+\section{Related Work}
+% ----------------------------------------------------------
+
+\textbf{Affiliation and Group Recommendation.}  
+Prior work predicts group membership using auxiliary networks, but does not quantify structural perturbation.
+
+\textbf{Cold-Start Link Prediction.}  
+Cold-start settings infer links for unconnected users but lack onboarding-perturbation analysis.
+
+\textbf{Network Perturbation.}  
+Network robustness has been studied extensively, but not in the context of semantically meaningful onboarding events.
+
+Our work unifies these threads.
+
+% ----------------------------------------------------------
+\section{Problem Formulation}
+% ----------------------------------------------------------
+
+Let $G = (V,E)$ be an existing network partitioned into $k$ clusters:
+\[
+\mathcal{C} = \{C_1, \dots, C_k\}.
+\]
+
+A newcomer $u^*$ arrives with unknown attributes and edges. Its true affinity distribution is:
+\[
+\mathbf{a}(u^*) = (a_1,\dots,a_k), \qquad \sum_i a_i = 1.
+\]
+
+We define four information regimes:
+
+\begin{itemize}
+    \item \textbf{R0} — No information (prior only)
+    \item \textbf{R1} — Attributes only
+    \item \textbf{R2} — First $m$ observed edges only
+    \item \textbf{R3} — Hybrid: attributes + early edges
+\end{itemize}
+
+We also measure modularity change:
+\[
+\Delta Q = Q_{\text{after}} - Q_{\text{before}}.
+\]
+
+% ----------------------------------------------------------
+\section{Datasets}
+% ----------------------------------------------------------
+
+We construct two datasets to study onboarding under controlled and heterogeneous conditions.
+
+\paragraph{SBM Baseline.} A homogeneous Stochastic Block Model (SBM) with $k=3$ clusters of equal size $|C_i|=300$, intra-cluster edge probability $p_{\text{in}}=0.15$, inter-cluster probability $p_{\text{out}}=0.01$, and attribute dimension $d=5$. Cluster attribute centroids are sampled from a standard Gaussian; node attributes are centroid plus Gaussian noise ($\sigma=0.1$).
+
+\paragraph{Organization Onboarding.} A heterogeneous SBM emulating five departments: Engineering (250), Sales (150), Marketing (120), HR (80), Support (100). Parameters: $p_{\text{in}}=0.12$, $p_{\text{out}}=0.02$, attribute dimension $d=6$, attribute noise $\sigma=0.12$. Department centroids model distinct skill profiles.
+
+For each dataset we generate 25 base graphs with shared centroids to enable cross-instance comparison. Newcomers are synthesized per trial with 10 prospective edges; only the first $m$ edges are revealed in regime R2 and R3.
+
+% ----------------------------------------------------------
+\section{Methods}
+% ----------------------------------------------------------
+
+We evaluate five lightweight predictors:
+
+\begin{itemize}
+    \item \textbf{Prior}: selects the largest cluster (R0 baseline).
+    \item \textbf{Centroid}: cosine similarity between newcomer attributes and cluster centroids (R1).
+    \item \textbf{$k$-NN Attr}: Euclidean $k$-nearest neighbours ($k=5$) majority vote in attribute space (R1).
+    \item \textbf{Neighbor Majority}: majority cluster among observed edges (R2).
+    \item \textbf{Hybrid}: if centroid and neighbor predictions agree, adopt; else prefer neighbor-majority (R3).
+\end{itemize}
+
+All methods are intentionally simple to isolate information effects rather than model capacity. Accuracy is exact cluster match rate. We also record modularity before and after onboarding ($\Delta Q$).
+
+% ----------------------------------------------------------
+\section{Results}
+% ----------------------------------------------------------
+
+\subsection{Prediction Accuracy}
+
+Accuracy curves for each method vs. observed edges $m$ appear in Figures~\ref{fig:pred-sbm} and \ref{fig:pred-org}. Key observations:
+\begin{enumerate}
+    \item Centroid attributes alone achieve perfect accuracy in both datasets, reflecting strong attribute separability by design.
+    \item Neighbor-majority rapidly approaches perfect accuracy ($m\in[3,5]$ suffices), indicating early edges are strongly cluster-homophilous.
+    \item $k$-NN attribute underperforms centroid similarity due to noise and equal weighting of neighbors vs. direct centroid match.
+    \item Hybrid strategy collapses to neighbor-majority when disagreements occur; performance mirrors neighbor-majority as soon as edges are present.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Accuracy by method and observed edges $m$ (SBM baseline).}
+\begin{tabular}{lccccc}
+	oprule
+Method & $m=0$ & $m=1$ & $m=3$ & $m=5$ & $m=10$ \\ \midrule
+Prior & 0.300 & 0.358 & 0.383 & 0.333 & 0.367 \\
+Centroid & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 \\
+$k$-NN Attr & 0.350 & 0.375 & 0.367 & 0.317 & 0.425 \\
+Neighbors & 0.300 & 0.767 & 0.892 & 0.975 & 1.000 \\
+Hybrid & 0.300 & 0.767 & 0.892 & 0.975 & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Accuracy by method and observed edges $m$ (Organization onboarding).}
+\begin{tabular}{lccccc}
+	oprule
+Method & $m=0$ & $m=1$ & $m=3$ & $m=5$ & $m=10$ \\ \midrule
+Prior & 0.267 & 0.250 & 0.117 & 0.258 & 0.167 \\
+Centroid & 1.000 & 1.000 & 1.000 & 1.000 & 1.000 \\
+$k$-NN Attr & 0.092 & 0.167 & 0.125 & 0.167 & 0.158 \\
+Neighbors & 0.267 & 0.842 & 0.900 & 0.983 & 0.992 \\
+Hybrid & 0.267 & 0.842 & 0.900 & 0.983 & 0.992 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/prediction_accuracy_sbm_baseline.png}
+\caption{Prediction accuracy vs. observed edges $m$ (SBM baseline).}
+\label{fig:pred-sbm}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/prediction_accuracy_org_onboarding.png}
+\caption{Prediction accuracy vs. observed edges $m$ (Organization onboarding).}
+\label{fig:pred-org}
+\end{figure}
+
+\subsection{Perturbation Analysis}
+
+Across trials $\Delta Q$ remains near zero (histogram in Figure~\ref{fig:perturb-hist}), indicating newcomer insertion with 10 edges does not materially disrupt existing community structure under the tested homophily parameters. Cross-cluster edges exhibit minimal correlation with $\Delta Q$ (Figure~\ref{fig:perturb-scatter}). This suggests structural resilience for small-degree onboarding events in already well-separated graphs.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/perturbation_delta_modularity_hist.png}
+\caption{Distribution of modularity changes $\Delta Q$ after onboarding.}
+\label{fig:perturb-hist}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/perturbation_cross_vs_delta.png}
+\caption{Cross-cluster edges vs. modularity change $\Delta Q$.}
+\label{fig:perturb-scatter}
+\end{figure}
+
+% ----------------------------------------------------------
+\section{Discussion}
+% ----------------------------------------------------------
+
+Key themes:
+\begin{itemize}
+    \item \textbf{Attribute Separability}: Perfect centroid performance shows high-value profiling; in real networks noise would reduce this ceiling.
+    \item \textbf{Edge Efficiency}: 3--5 early edges almost saturate performance, providing a pragmatic information target for onboarding flows.
+    \item \textbf{Model Simplicity}: Lightweight heuristics already reach near-perfect accuracy; complex models may offer marginal returns unless attributes are noisier.
+    \item \textbf{Structural Stability}: Minimal $\Delta Q$ suggests communities absorb low-degree newcomers without fragmentation.
+    \item \textbf{Design Implications}: Systems can delay expensive embedding inference if a handful of early connections are available.
+\end{itemize}
+
+% ----------------------------------------------------------
+\section{Conclusion}
+% ----------------------------------------------------------
+
+We presented a framework that treats newcomer onboarding jointly as an information-limited prediction problem and a localized perturbation. Results indicate (i) strong attribute separability yields trivial centroid assignment, (ii) a small number of edges are information-efficient for high accuracy, and (iii) modularity impact is negligible under moderate homophily.
+
+Future work: relax attribute separability, introduce temporal edge arrival, evaluate GNN encoders, incorporate adversarial or multi-affinity newcomers, and validate on real organizational communication graphs.
+
+% ----------------------------------------------------------
+\section*{References}
+% ----------------------------------------------------------
+
+\begin{itemize}
+    \item Vasuki et al., “Affiliation Recommendation Using Auxiliary Networks.”
+    \item Zeng et al., “Recommending Interest Groups to Social Media Users.”
+    \item Fortunato, “Community Detection in Graphs.”
+\end{itemize}
+
+\end{document}

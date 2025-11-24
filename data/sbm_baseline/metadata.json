@@ -1,0 +1,14 @@
+{
+  "dataset_type": "sbm_baseline",
+  "num_graphs": 25,
+  "num_clusters": 3,
+  "sizes": [
+    300,
+    300,
+    300
+  ],
+  "p_in": 0.15,
+  "p_out": 0.01,
+  "attr_dim": 5,
+  "noise": 0.1
+}
