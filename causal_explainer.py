@@ -104,7 +104,7 @@ class CausalGraphExplainer:
                 
                 # Remove edges. edge_index is (2, E)
                 # We need to remove both (u, v) and (v, u) if undirected
-                mask = torch.ones(data.edge_index.size(1), dtype=torch.bool)
+                mask = torch.ones(data.edge_index.size(1), dtype=torch.bool, device=data.edge_index.device)
                 
                 for u, v in edges_to_remove:
                     # Find indices of edges (u, v) and (v, u)
@@ -170,7 +170,14 @@ class CausalGraphExplainer:
         neighbors = list(set(neighbors))
         
         if not neighbors:
-            return {"status": "No neighbors found"}
+            return {
+                "status": "No neighbors found",
+                "original_confidence": conf_orig,
+                "ace_scores": {},
+                "hub_analysis": [],
+                "driven_by_homophily": False,
+                "most_influential_neighbor": None
+            }
 
         # 3. Prepare perturbations (remove one edge at a time)
         perturbations = []
@@ -294,7 +301,11 @@ class CausalGraphExplainer:
                     triangles.append((v1, v2))
 
         if not triangles:
-            return {"status": "No triangles found"}
+            return {
+                "status": "No triangles found",
+                "driven_by_triadic_closure": False,
+                "triangle_details": []
+            }
 
         # 3. Prepare perturbations
         # We need:

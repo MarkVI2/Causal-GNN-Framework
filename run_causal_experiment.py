@@ -70,16 +70,18 @@ def train_model(model, data, epochs=100, lr=0.01):
     model.load_state_dict(best_state)
     return model
 
+from torch_geometric.data import Data
+
 def prepare_data_object(G, attributes, cluster_labels):
     """Converts NetworkX/Dict data to PyG Data object."""
-    from torch_geometric.data import Data
     
     # Sort nodes to ensure consistent ordering
     sorted_nodes = sorted(list(G.nodes()))
     node_to_idx = {node: i for i, node in enumerate(sorted_nodes)}
     
     # Features
-    x = torch.tensor([attributes[n] for n in sorted_nodes], dtype=torch.float)
+    # Convert list of arrays to single array first for performance
+    x = torch.tensor(np.array([attributes[n] for n in sorted_nodes]), dtype=torch.float)
     
     # Labels
     y = torch.tensor([cluster_labels[n] for n in sorted_nodes], dtype=torch.long)
@@ -102,6 +104,7 @@ def add_newcomer_to_data(data, newcomer_attr, newcomer_edges, node_to_idx):
     """
     # 1. Append feature
     newcomer_x = torch.tensor(newcomer_attr, dtype=torch.float).unsqueeze(0) # (1, F)
+    newcomer_x = newcomer_x.to(data.x.device)
     new_x = torch.cat([data.x, newcomer_x], dim=0)
     
     # 2. Newcomer Index
@@ -117,6 +120,7 @@ def add_newcomer_to_data(data, newcomer_attr, newcomer_edges, node_to_idx):
             
     if new_edges:
         new_edge_tensor = torch.tensor(new_edges, dtype=torch.long).t().contiguous()
+        new_edge_tensor = new_edge_tensor.to(data.edge_index.device)
         new_edge_index = torch.cat([data.edge_index, new_edge_tensor], dim=1)
     else:
         new_edge_index = data.edge_index
