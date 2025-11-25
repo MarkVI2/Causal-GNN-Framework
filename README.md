@@ -29,6 +29,7 @@ pip install -r requirements.txt
 ## Project Structure
 
 - `generate_graph.py`, `generate_newcomer.py`, `perturbation.py`, `prediction_algorithms.py`, `evaluation.py`: Core experiment modules
+- `gnn_model.py`, `gnn_trainer.py`: Graph Neural Network (GraphSAGE) implementation and training
 - `dataset_generation.py`: Generates and saves datasets
 - `experiment_main.py`: Runs prediction and perturbation experiments
 - `data/`: Generated graphs and metadata
