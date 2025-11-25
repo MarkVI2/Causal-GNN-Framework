@@ -120,30 +120,30 @@ def run_prediction_experiment(
 
             # 4) Predictions
             # prior baseline (doesn't depend on m or attr/edges)
-            pred_prior = predict_prior(cluster_sizes)
-            preds_prior.append(pred_prior)
+            probs_prior = predict_prior(cluster_sizes)
+            preds_prior.append(np.argmax(probs_prior))
 
             # attribute-based centroid
-            pred_attr = predict_attribute_centroid(attr, centroids)
-            preds_attr.append(pred_attr)
+            probs_attr = predict_attribute_centroid(attr, centroids)
+            preds_attr.append(np.argmax(probs_attr))
 
             # k-NN attribute
-            pred_knn = predict_knn_attribute(
+            probs_knn = predict_knn_attribute(
                 attr, attributes, cluster_labels, k=k_knn
             )
-            preds_knn.append(pred_knn)
+            preds_knn.append(np.argmax(probs_knn))
 
             # neighbor-majority (edge-only style)
-            pred_neighbors = predict_neighbor_majority(
-                observed_edges, cluster_labels
+            probs_neighbors = predict_neighbor_majority(
+                observed_edges, cluster_labels, num_clusters=num_classes
             )
-            preds_neighbors.append(pred_neighbors)
+            preds_neighbors.append(np.argmax(probs_neighbors))
 
             # hybrid
-            pred_hybrid = predict_hybrid(
+            probs_hybrid = predict_hybrid(
                 attr, centroids, observed_edges, cluster_labels
             )
-            preds_hybrid.append(pred_hybrid)
+            preds_hybrid.append(np.argmax(probs_hybrid))
 
             # GNN
             newcomer_id = len(G.nodes)

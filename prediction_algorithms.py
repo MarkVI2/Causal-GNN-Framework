@@ -12,37 +12,44 @@ import torch
 import numpy as np
 
 
-def predict_prior(cluster_sizes: dict) -> int:
-    """Predict cluster by selecting the largest cluster.
+def predict_prior(cluster_sizes: dict) -> np.ndarray:
+    """Predict cluster affinity based on cluster sizes (prior).
 
     Args:
         cluster_sizes (dict[int, int]): Mapping cluster id -> size.
 
     Returns:
-        int: Cluster id with maximal size (ties resolved by ``max`` key order).
+        np.ndarray: Affinity vector (probabilities) proportional to cluster sizes.
     """
-    return max(cluster_sizes, key=cluster_sizes.get)
+    total = sum(cluster_sizes.values())
+    num_clusters = len(cluster_sizes)
+    probs = np.zeros(num_clusters)
+    for c, size in cluster_sizes.items():
+        probs[c] = size / total
+    return probs
 
 
-def predict_attribute_centroid(attr, centroids) -> int:
-    """Predict cluster via cosine similarity to attribute centroids.
+def predict_attribute_centroid(attr, centroids) -> np.ndarray:
+    """Predict cluster affinity via cosine similarity to attribute centroids.
 
     Args:
         attr (np.ndarray): Newcomer attribute vector (shape ``(d,)``).
         centroids (np.ndarray): Centroid matrix (``num_clusters x d``).
 
     Returns:
-        int: Index of centroid with highest cosine similarity.
+        np.ndarray: Affinity vector (softmax of cosine similarities).
     """
     sims = cosine_similarity([attr], centroids)[0]
-    return int(np.argmax(sims))
+    # Softmax to convert similarities to probabilities
+    exp_sims = np.exp(sims)
+    return exp_sims / np.sum(exp_sims)
 
 
-def predict_knn_attribute(attr, attributes, cluster_labels, k: int = 5) -> int:
+def predict_knn_attribute(attr, attributes, cluster_labels, k: int = 5) -> np.ndarray:
     """Perform k-NN classification in attribute space.
 
     Computes Euclidean distances to all existing nodes, selects the ``k``
-    nearest, and returns the majority cluster among them.
+    nearest, and returns the vote distribution among them.
 
     Args:
         attr (np.ndarray): Newcomer attribute vector.
@@ -51,60 +58,67 @@ def predict_knn_attribute(attr, attributes, cluster_labels, k: int = 5) -> int:
         k (int): Number of neighbors.
 
     Returns:
-        int: Majority cluster among the k nearest nodes.
+        np.ndarray: Affinity vector (fraction of votes per cluster).
     """
     dists = {node: np.linalg.norm(attr - attributes[node]) for node in attributes}
     nearest = sorted(dists, key=dists.get)[:k]
 
-    votes = {}
+    num_clusters = len(set(cluster_labels.values()))
+    votes = np.zeros(num_clusters)
+    
     for n in nearest:
         c = cluster_labels[n]
-        votes[c] = votes.get(c, 0) + 1
+        votes[c] += 1
 
-    return max(votes, key=votes.get)
+    # Normalize to get probabilities
+    if k > 0:
+        return votes / k
+    return np.ones(num_clusters) / num_clusters
 
 
-def predict_neighbor_majority(neighbors, cluster_labels) -> int:
-    """Predict cluster by majority vote among observed neighbors.
+def predict_neighbor_majority(neighbors, cluster_labels, num_clusters=None) -> np.ndarray:
+    """Predict cluster affinity by majority vote among observed neighbors.
 
-    Falls back to the prior-based prediction if ``neighbors`` is empty.
+    Falls back to uniform distribution if ``neighbors`` is empty.
 
     Args:
         neighbors (Sequence[int]): Node IDs connected to the newcomer.
         cluster_labels (dict[int, int]): Existing node -> cluster mapping.
+        num_clusters (int | None): Total number of clusters. If None, inferred from labels.
 
     Returns:
-        int: Majority cluster id among neighbors or prior baseline if none.
+        np.ndarray: Affinity vector (fraction of neighbor connections per cluster).
     """
+    if num_clusters is None:
+        num_clusters = len(set(cluster_labels.values()))
+        
     if not neighbors:
-        counts = {}
-        for c in cluster_labels.values():
-            counts[c] = counts.get(c, 0) + 1
-        return predict_prior(counts)
+        # Fallback to uniform if no neighbors (or could use prior)
+        return np.ones(num_clusters) / num_clusters
 
-    votes = {}
+    votes = np.zeros(num_clusters)
     for n in neighbors:
         c = cluster_labels[n]
-        votes[c] = votes.get(c, 0) + 1
+        votes[c] += 1
 
-    return max(votes, key=votes.get)
+    total_votes = len(neighbors)
+    return votes / total_votes
 
 
-def predict_hybrid(attr, centroids, neighbors, cluster_labels) -> int:
+def predict_hybrid(attr, centroids, neighbors, cluster_labels) -> np.ndarray:
     """Hybrid prediction combining attribute and neighbor signals.
 
     Logic:
-        1. Compute attribute-based centroid similarity prediction.
-        2. Compute neighbor majority prediction (prior if no neighbors).
-        3. If predictions agree, return that cluster.
-        4. Otherwise, prefer neighbor-based prediction (edges as strong early signals).
+        1. Compute attribute-based centroid affinity.
+        2. Compute neighbor majority affinity.
+        3. Average the two probability distributions.
     """
-    pred_attr = predict_attribute_centroid(attr, centroids)
-    pred_neigh = predict_neighbor_majority(neighbors, cluster_labels)
+    probs_attr = predict_attribute_centroid(attr, centroids)
+    probs_neigh = predict_neighbor_majority(neighbors, cluster_labels, num_clusters=len(centroids))
 
-    if pred_attr == pred_neigh:
-        return pred_attr
-    return pred_neigh
+    # Simple average of the two signals
+    return (probs_attr + probs_neigh) / 2
+
 
 
 def predict_gnn(model, G, attributes, newcomer_id, newcomer_attrs, newcomer_edges):
