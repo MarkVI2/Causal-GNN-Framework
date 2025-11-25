@@ -3,6 +3,8 @@ import torch
 import torch.nn.functional as F
 import numpy as np
 import pandas as pd
+import networkx as nx
+import json
 from pathlib import Path
 import warnings
 import time
@@ -132,17 +134,23 @@ def add_newcomer_to_data(data, newcomer_attr, newcomer_edges, node_to_idx):
     
     return new_data, newcomer_idx
 
-def run_experiment(num_trials=50):
+def run_experiment(num_trials=50, dataset_path=None):
     setup_environment()
     
     results = []
     
     print(f"Running Causal Experiment with {num_trials} trials...")
+    if dataset_path:
+        print(f"Loading data from: {dataset_path}")
     
     for trial in range(num_trials):
         try:
             # 1. Generate Base Graph
-            G, cluster_labels, attributes, centroids = generate_clustered_graph(num_clusters=3, sizes=[50]*3)
+            if dataset_path:
+                G, cluster_labels, attributes, centroids = load_graph_from_dataset(dataset_path, trial)
+            else:
+                G, cluster_labels, attributes, centroids = generate_clustered_graph(num_clusters=3, sizes=[50]*3)
+            
             data, node_to_idx = prepare_data_object(G, attributes, cluster_labels)
             
             # 2. Initialize and Train Model
@@ -218,9 +226,45 @@ def run_experiment(num_trials=50):
     df.to_csv(output_path, index=False)
     print(f"\nExperiment Complete. Results saved to {output_path}")
 
+def load_graph_from_dataset(dataset_path, trial_idx):
+    """Loads a graph and metadata from the dataset directory."""
+    dataset_path = Path(dataset_path)
+    
+    # Load metadata to get num_graphs
+    with open(dataset_path / "metadata.json", "r") as f:
+        metadata = json.load(f)
+    
+    num_graphs = metadata["num_graphs"]
+    idx = trial_idx % num_graphs
+    
+    # Load Graph
+    G = nx.read_edgelist(dataset_path / f"graph_{idx}.edgelist", nodetype=int)
+    
+    # Load Attributes
+    attr_matrix = np.load(dataset_path / f"attributes_{idx}.npy")
+    
+    # Load Labels
+    df_labels = pd.read_csv(dataset_path / f"cluster_labels_{idx}.csv")
+    cluster_labels = dict(zip(df_labels.node, df_labels.cluster))
+    
+    # Map attributes to nodes
+    # dataset_generation.py saves attributes sorted by node ID
+    # We need to ensure we map them correctly.
+    # The nodes in the graph might be a subset if some are isolated and not in edgelist?
+    # But generate_clustered_graph usually returns connected components or full graph.
+    # Let's assume the attributes file contains all nodes that are in cluster_labels.
+    sorted_nodes_from_labels = sorted(cluster_labels.keys())
+    attributes = {node: attr_matrix[i] for i, node in enumerate(sorted_nodes_from_labels)}
+    
+    # Load Centroids
+    centroids = np.load(dataset_path / "centroids.npy")
+    
+    return G, cluster_labels, attributes, centroids
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run Causal Graph Experiment")
     parser.add_argument("--trials", type=int, default=50, help="Number of Monte Carlo trials to run")
+    parser.add_argument("--dataset", type=str, default=None, help="Path to dataset directory (e.g., data/org_onboarding)")
     args = parser.parse_args()
     
-    run_experiment(num_trials=args.trials)
+    run_experiment(num_trials=args.trials, dataset_path=args.dataset)
