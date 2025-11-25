@@ -49,4 +49,6 @@ def results_to_dataframe(results_dict):
     for method, m_dict in results_dict.items():
         for m, acc in m_dict.items():
             rows.append({"method": method, "m_observed": m, "accuracy": acc})
-    return pd.DataFrame(rows)
+    
+    # Enforce column order to match expected format: method, m_observed, accuracy
+    return pd.DataFrame(rows, columns=["method", "m_observed", "accuracy"])
