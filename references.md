@@ -12,4 +12,25 @@
 - Hamilton, W., Ying, Z., & Leskovec, J. "Inductive Representation Learning on
   Large Graphs." NeurIPS, 2017.
 
+## BibTeX
+
+```bibtex
+@inproceedings{chattopadhyay2019neural,
+  title={Neural Network Attributions: A Causal Perspective},
+  author={Chattopadhyay, Aditya and Manupriya, Piyushi and Sarkar, Anirban and Balasubramanian, Vineeth N},
+  booktitle={International Conference on Machine Learning},
+  pages={981--990},
+  year={2019},
+  organization={PMLR}
+}
+
+@inproceedings{hamilton2017inductive,
+  title={Inductive representation learning on large graphs},
+  author={Hamilton, Will and Ying, Zhitao and Leskovec, Jure},
+  booktitle={Advances in neural information processing systems},
+  volume={30},
+  year={2017}
+}
+```
+
 For BibTeX, see the LaTeX report or request a .bib file.

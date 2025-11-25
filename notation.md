@@ -46,6 +46,46 @@ This document standardizes the notation used throughout the codebase and report.
 - SBM Baseline: Synthetic, homogeneous clusters
 - Org Onboarding: Synthetic, heterogeneous clusters (departments)
 
+## Causal Inference in Graphs
+
+### Average Causal Effect (ACE)
+
+The Average Causal Effect of an edge $e$ on the prediction $y$ for a target node
+is defined as the difference in the probability of the predicted class $k$
+between the original graph $G$ and the graph $G_{do(e=0)}$ where the edge $e$
+has been removed (intervened upon).
+
+$$ACE_{do(e=0)} = P(y=k|G) - P(y=k|G_{do(e=0)})$$
+
+Where:
+
+- $G$: The original graph structure and attributes.
+- $G_{do(e=0)}$: The counterfactual graph where edge $e$ is forced to be absent
+  (topological intervention).
+- $P(y=k|\cdot)$: The probability assigned by the model to the originally
+  predicted class $k$.
+
+### Structure vs. Attribute Dominance
+
+To quantify the relative importance of topological structure versus node
+attributes for a specific prediction, we define the **Structure vs. Attribute
+Ratio**:
+
+$$R_{S/A} = \frac{ACE_{struct}}{ACE_{attr} + \epsilon}$$
+
+Where:
+
+- $ACE_{struct} = P(y=k|G) - P(y=k|G_{do(E_{target}=\emptyset)})$: The causal
+  effect of removing _all_ edges connected to the target node (Zero-Shot
+  topology).
+- $ACE_{attr} = P(y=k|G) - P(y=k|G_{do(X_{target}=\bar{X})})$: The causal effect
+  of replacing the target node's attributes with the global mean feature vector
+  $\bar{X}$.
+- $\epsilon$: A small constant for numerical stability.
+
+If $R_{S/A} > 1$, the prediction is **Structure-Dominant**. If $R_{S/A} < 1$,
+the prediction is **Attribute-Dominant**.
+
 ## Misc
 
 - $d$: Attribute vector dimension
