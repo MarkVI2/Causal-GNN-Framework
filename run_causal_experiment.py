@@ -14,6 +14,7 @@ from generate_graph import generate_clustered_graph
 from generate_newcomer import generate_newcomer
 from gnn_model import GraphSAGE
 from causal_explainer import CausalGraphExplainer
+from generate_paper_plots_and_diagrams import generate_all_artifacts
 
 # Configuration
 RESULTS_DIR = Path("results")
@@ -225,6 +226,14 @@ def run_experiment(num_trials=50, dataset_path=None):
     output_path = RESULTS_DIR / "causal_analysis_results.csv"
     df.to_csv(output_path, index=False)
     print(f"\nExperiment Complete. Results saved to {output_path}")
+    
+    # Generate Plots and Report
+    dataset_name = "Synthetic"
+    if dataset_path:
+        dataset_name = Path(dataset_path).name
+        
+    print(f"\nGenerating plots and report for dataset: {dataset_name}...")
+    generate_all_artifacts(dataset_name=dataset_name)
 
 def load_graph_from_dataset(dataset_path, trial_idx):
     """Loads a graph and metadata from the dataset directory."""

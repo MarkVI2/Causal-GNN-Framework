@@ -4,14 +4,14 @@
 
 | m_edges | Accuracy | Macro-F1 | Fidelity- |
 | :--- | :--- | :--- | :--- |
-| 3 | 0.8387 | 0.8437 | 0.1998 |
-| 4 | 0.8000 | 0.7912 | 0.1411 |
-| 5 | 0.9000 | 0.9003 | 0.1334 |
-| 6 | 0.8276 | 0.8283 | 0.0599 |
-| 7 | 0.9091 | 0.9074 | 0.0618 |
-| 8 | 0.7500 | 0.7131 | 0.0877 |
-| 9 | 0.9259 | 0.9249 | 0.0319 |
-| 10 | 0.9630 | 0.9659 | 0.0275 |
+| 3 | 0.9091 | 0.8894 | 0.2068 |
+| 4 | 0.8000 | 0.7925 | 0.1304 |
+| 5 | 0.9200 | 0.9303 | 0.0684 |
+| 6 | 0.8182 | 0.8159 | 0.0853 |
+| 7 | 0.8947 | 0.8806 | 0.0561 |
+| 8 | 0.8286 | 0.8259 | 0.0938 |
+| 9 | 0.7308 | 0.6871 | 0.0873 |
+| 10 | 0.8846 | 0.8556 | 0.0370 |
 
 ## 2. Resilience Analysis (Fidelity)
 
@@ -19,13 +19,13 @@ The network demonstrates a clear transition from structural fragility to resilie
 
 ## 3. Performance Analysis
 
-The model achieved a peak accuracy of **0.9630**.
+The model achieved a peak accuracy of **0.9200**.
 
-Accuracy trend: 0.8387 ($m=3$) -> 0.9630 ($m=10$).
+Accuracy trend: 0.9091 ($m=3$) -> 0.8846 ($m=10$).
 
 ## 4. Causal Mechanism Breakdown
 
-* **Average Homophily Influence:** 0.0929
-* **Average Triadic Closure Influence:** 0.0565
+* **Average Homophily Influence:** 0.0957
+* **Average Triadic Closure Influence:** 0.0637
 
 On average, **Direct Homophily** is the dominant causal mechanism driving predictions.

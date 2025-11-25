@@ -256,16 +256,16 @@ def run_prediction_experiment_on_dataset(
             )
             observed_edges = edges[:m]
 
-            preds["prior"].append(predict_prior(cluster_sizes))
-            preds["attr_centroid"].append(predict_attribute_centroid(attr, centroids))
+            preds["prior"].append(np.argmax(predict_prior(cluster_sizes)))
+            preds["attr_centroid"].append(np.argmax(predict_attribute_centroid(attr, centroids)))
             preds["knn_attr"].append(
-                predict_knn_attribute(attr, attributes, cluster_labels, k=k_knn)
+                np.argmax(predict_knn_attribute(attr, attributes, cluster_labels, k=k_knn))
             )
             preds["neighbors"].append(
-                predict_neighbor_majority(observed_edges, cluster_labels, num_clusters=num_classes)
+                np.argmax(predict_neighbor_majority(observed_edges, cluster_labels, num_clusters=num_classes))
             )
             preds["hybrid"].append(
-                predict_hybrid(attr, centroids, observed_edges, cluster_labels)
+                np.argmax(predict_hybrid(attr, centroids, observed_edges, cluster_labels))
             )
             
             # GNN Prediction
