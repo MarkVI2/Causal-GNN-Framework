@@ -1,7 +1,7 @@
 # Fdb version 4
-["pdflatex"] 1764048947.16303 "/home/pilidium/Documents/soccomp/soccomp.tex" "soccomp.pdf" "soccomp" 1764048947.85039 0
+["pdflatex"] 1764050377.3021 "/home/pilidium/Documents/soccomp/soccomp.tex" "soccomp.pdf" "soccomp" 1764050377.95043 0
   "/etc/texmf/web2c/texmf.cnf" 1749546906.67514 475 c0e671620eb5563b2130f56340a5fde8 ""
-  "/home/pilidium/Documents/soccomp/soccomp.tex" 1764048249.45799 22514 0c927ce33dcbd4b4b94d7e4ef4c338e2 ""
+  "/home/pilidium/Documents/soccomp/soccomp.tex" 1764050310.63374 30708 334ff27314443d341b6db10db24c8bd7 ""
   "/usr/share/texlive/texmf-dist/fonts/enc/dvips/base/8r.enc" 1165713224 4850 80dc9bab7f31fb78a000ccfed0e27cab ""
   "/usr/share/texlive/texmf-dist/fonts/map/fontname/texfonts.map" 1577235249 3524 cb3e574dea2d1052e39280babc910dc8 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/adobe/courier/pcrr7t.tfm" 1136768653 960 379cc0019370a9e0208a0a3f949f847a ""
@@ -42,7 +42,9 @@
   "/usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr10.pfb" 1248133631 35752 024fb6c41858982481f6968b5fc26508 ""
   "/usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb" 1248133631 32726 0a1aea6fcd6468ee2cf64d891f5c43c8 ""
   "/usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb" 1248133631 32569 5e5ddc8df908dea60932f3c484a54c0d ""
+  "/usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb" 1248133631 32587 1788b0c1c5b39540c96f5e42ccd6dae8 ""
   "/usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy8.pfb" 1248133631 32626 4f5c1b83753b1dd3a97d1b399a005b4b ""
+  "/usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb" 1248133631 34694 ad62b13721ee8eda1dcc8993c8bd7041 ""
   "/usr/share/texlive/texmf-dist/fonts/type1/urw/courier/ucrr8a.pfb" 1136849748 45758 19968a0990191524e34e1994d4a31cb6 ""
   "/usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmb8a.pfb" 1136849748 44729 811d6c62865936705a31c797a1d5dada ""
   "/usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmr8a.pfb" 1136849748 46026 6dab18b61c907687b520c72847215a68 ""
@@ -118,9 +120,9 @@
   "figures/perturbation_delta_modularity_hist.png" 1763955578.06988 77640 18b23ee7591f19a341185cc234cb093e ""
   "figures/prediction_accuracy_org_onboarding.png" 1763955572.93125 143060 a4e944681a97b74df77345d258e0f47f ""
   "figures/prediction_accuracy_sbm_baseline.png" 1763955523.54575 152143 0cf6b262b09bbe7d7e74b87376e4fda4 ""
-  "soccomp.aux" 1764048947.82018 6200 4c390ac84d52f6e8a9511fc6a1711c26 "pdflatex"
-  "soccomp.out" 1764048947.82018 2393 395131ef4131154dd859d24c68e6d0c4 "pdflatex"
-  "soccomp.tex" 1764048249.45799 22514 0c927ce33dcbd4b4b94d7e4ef4c338e2 ""
+  "soccomp.aux" 1764050377.92103 8718 2d16a74598dafb3bd279abb5e627ddaf "pdflatex"
+  "soccomp.out" 1764050377.92103 5427 1df6ad70fa968b4814655b702bad2589 "pdflatex"
+  "soccomp.tex" 1764050310.63374 30708 334ff27314443d341b6db10db24c8bd7 ""
   (generated)
   "soccomp.aux"
   "soccomp.log"
