@@ -7,6 +7,8 @@ from matplotlib.patches import FancyBboxPatch, ArrowStyle, ConnectionPatch
 from pathlib import Path
 from sklearn.metrics import f1_score, accuracy_score
 
+import argparse
+
 # Configuration
 RESULTS_FILE = Path("results/causal_analysis_results.csv")
 FIGURES_DIR = Path("figures")
@@ -17,14 +19,19 @@ plt.style.use('seaborn-v0_8-whitegrid')
 sns.set_context("paper", font_scale=1.5)
 plt.rcParams['font.family'] = 'serif'
 
-def load_data():
+def load_data(dataset_name=None):
+    # If dataset_name is provided, try to load specific results file
+    # But run_causal_experiment.py currently saves to a fixed filename "causal_analysis_results.csv"
+    # regardless of dataset.
+    # To support dataset names in plots, we should probably pass it as a title argument.
+    # For now, we'll just load the standard file.
     if not RESULTS_FILE.exists():
         print(f"Error: {RESULTS_FILE} not found. Please run the experiment first.")
         return None
     return pd.read_csv(RESULTS_FILE)
 
-def calculate_metrics(df):
-    print("\n--- Research Metrics Calculation ---")
+def calculate_metrics(df, dataset_name="Synthetic"):
+    print(f"\n--- Research Metrics Calculation ({dataset_name}) ---")
     
     # Group by m_edges to see trends
     grouped = df.groupby('m_edges')
@@ -73,7 +80,7 @@ def calculate_metrics(df):
             
         print(f"{m:<10} | {acc:<10} | {f1:<10} | {fid_minus:.4f}")
 
-def plot_causal_crossover(df):
+def plot_causal_crossover(df, dataset_name="Synthetic"):
     """
     Plot 1: The "Causal Crossover" (Hypothesis Proof)
     Line A: Attribute Causal Score vs Line B: Structure Causal Score over m_edges.
@@ -91,7 +98,7 @@ def plot_causal_crossover(df):
     sns.lineplot(data=grouped, x='m_edges', y='struct_influence_score', 
                  marker='s', color='#1f77b4', linewidth=3, label='Structure Influence (ACE)')
     
-    plt.title('The Causal Crossover: Structure vs. Attribute Dominance', fontsize=16, pad=20)
+    plt.title(f'The Causal Crossover: Structure vs. Attribute Dominance\n({dataset_name})', fontsize=16, pad=20)
     plt.xlabel('Number of Observed Edges ($m$)', fontsize=14)
     plt.ylabel('Average Causal Effect (ACE)', fontsize=14)
     plt.legend(fontsize=12)
@@ -111,7 +118,7 @@ def plot_causal_crossover(df):
     plt.close()
     print("Generated Plot 1: causal_crossover.png")
 
-def plot_causal_reasoner(df):
+def plot_causal_reasoner(df, dataset_name="Synthetic"):
     """
     Plot 2: Causal Reasoner (Homophily vs. Triangles)
     Stacked Bar Chart of % Driven by Homophily vs Triadic Closure.
@@ -160,7 +167,7 @@ def plot_causal_reasoner(df):
     p1 = plt.bar(indices, grouped['Homophily'], width=bar_width, color='#2ca02c', label='Direct Homophily')
     p2 = plt.bar(indices, grouped['Triadic'], width=bar_width, bottom=grouped['Homophily'], color='#ff7f0e', label='Triadic Closure')
     
-    plt.title('Evolution of Structural Reasoning Mechanisms', fontsize=16, pad=20)
+    plt.title(f'Evolution of Structural Reasoning Mechanisms\n({dataset_name})', fontsize=16, pad=20)
     plt.xlabel('Number of Observed Edges ($m$)', fontsize=14)
     plt.ylabel('Prevalence (% of Trials)', fontsize=14)
     plt.xticks(indices, grouped['m_edges'])
@@ -358,11 +365,21 @@ def generate_markdown_report(df):
 
     print(f"Report generated at {report_path}")
 
-if __name__ == "__main__":
-    df = load_data()
+def generate_all_artifacts(dataset_name="Synthetic"):
+    """
+    Main function to generate all plots, metrics, and reports.
+    """
+    df = load_data(dataset_name=dataset_name)
     if df is not None:
-        calculate_metrics(df)
-        plot_causal_crossover(df)
-        plot_causal_reasoner(df)
+        calculate_metrics(df, dataset_name=dataset_name)
+        plot_causal_crossover(df, dataset_name=dataset_name)
+        plot_causal_reasoner(df, dataset_name=dataset_name)
         draw_workflow_diagram()
         generate_markdown_report(df)
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Generate Paper Plots and Diagrams")
+    parser.add_argument("--dataset", type=str, default="Synthetic", help="Name of the dataset used for the experiment (for plot titles)")
+    args = parser.parse_args()
+    
+    generate_all_artifacts(dataset_name=args.dataset)
