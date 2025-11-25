@@ -35,7 +35,9 @@ from prediction_algorithms import (
     predict_knn_attribute,
     predict_neighbor_majority,
     predict_hybrid,
+    predict_gnn,
 )
+from gnn_trainer import train_gnn
 from evaluation import evaluate, results_to_dataframe
 from perturbation import onboarding_modularity_change
 
@@ -52,6 +54,7 @@ def run_prediction_experiment(
     num_trials: int = 200,
     m_values=None,
     k_knn: int = 5,
+    noise_level: float = 0.6,  # Increased from default 0.1 to make task harder
 ):
     """Run newcomer cluster prediction experiments.
 
@@ -65,21 +68,20 @@ def run_prediction_experiment(
             evaluate. Defaults to ``[0, 1, 3, 5, 10]`` if ``None``.
         k_knn (int): Number of neighbors for the k-NN attribute-based
             prediction method.
-
-    Returns:
-        dict: Nested mapping ``method -> { m_value -> accuracy_float }``.
+        noise_level (float): Standard deviation of attribute noise.
     """
     if m_values is None:
         m_values = [0, 1, 3, 5, 10]
 
     # We'll collect accuracies per (method, m)
-    # methods: 'prior', 'attr_centroid', 'knn_attr', 'neighbors', 'hybrid'
+    # methods: 'prior', 'attr_centroid', 'knn_attr', 'neighbors', 'hybrid', 'gnn'
     results = {
         "prior": {},
         "attr_centroid": {},
         "knn_attr": {},
         "neighbors": {},
         "hybrid": {},
+        "gnn": {},
     }
 
     for m in m_values:
@@ -88,11 +90,18 @@ def run_prediction_experiment(
         preds_knn = []
         preds_neighbors = []
         preds_hybrid = []
+        preds_gnn = []
         trues = []
 
         for _ in range(num_trials):
             # 1) Generate graph
-            G, cluster_labels, attributes, centroids = generate_clustered_graph()
+            G, cluster_labels, attributes, centroids = generate_clustered_graph(noise=noise_level)
+
+            # Train GNN (Inductive setup: train on G, predict on newcomer)
+            num_classes = len(centroids)
+            # Only print training progress for the first trial to avoid spam
+            is_first_trial = (len(trues) == 0)
+            gnn_model = train_gnn(G, attributes, cluster_labels, num_classes, epochs=30, verbose=is_first_trial)
 
             # 2) Cluster sizes for prior baseline
             cluster_sizes = {}
@@ -105,35 +114,44 @@ def run_prediction_experiment(
                 centroids,
                 cluster_labels,
                 num_edges=10,  # final edges
+                attr_noise=noise_level,
             )
             observed_edges = edges[:m]  # edges we "see" in this regime
 
             # 4) Predictions
             # prior baseline (doesn't depend on m or attr/edges)
-            pred_prior = predict_prior(cluster_sizes)
-            preds_prior.append(pred_prior)
+            probs_prior = predict_prior(cluster_sizes)
+            preds_prior.append(np.argmax(probs_prior))
 
             # attribute-based centroid
-            pred_attr = predict_attribute_centroid(attr, centroids)
-            preds_attr.append(pred_attr)
+            probs_attr = predict_attribute_centroid(attr, centroids)
+            preds_attr.append(np.argmax(probs_attr))
 
             # k-NN attribute
-            pred_knn = predict_knn_attribute(
+            probs_knn = predict_knn_attribute(
                 attr, attributes, cluster_labels, k=k_knn
             )
-            preds_knn.append(pred_knn)
+            preds_knn.append(np.argmax(probs_knn))
 
             # neighbor-majority (edge-only style)
-            pred_neighbors = predict_neighbor_majority(
-                observed_edges, cluster_labels
+            probs_neighbors = predict_neighbor_majority(
+                observed_edges, cluster_labels, num_clusters=num_classes
             )
-            preds_neighbors.append(pred_neighbors)
+            preds_neighbors.append(np.argmax(probs_neighbors))
 
             # hybrid
-            pred_hybrid = predict_hybrid(
+            probs_hybrid = predict_hybrid(
                 attr, centroids, observed_edges, cluster_labels
             )
-            preds_hybrid.append(pred_hybrid)
+            preds_hybrid.append(np.argmax(probs_hybrid))
+
+            # GNN
+            newcomer_id = len(G.nodes)
+            affinity_vector = predict_gnn(
+                gnn_model, G, attributes, newcomer_id, attr, observed_edges
+            )
+            # Take argmax to get the hard cluster assignment for evaluation
+            preds_gnn.append(np.argmax(affinity_vector))
 
             trues.append(true_c)
 
@@ -143,14 +161,18 @@ def run_prediction_experiment(
         results["knn_attr"][m] = evaluate(preds_knn, trues)
         results["neighbors"][m] = evaluate(preds_neighbors, trues)
         results["hybrid"][m] = evaluate(preds_hybrid, trues)
+        results["gnn"][m] = evaluate(preds_gnn, trues)
 
         print(
             f"[m={m}] prior={results['prior'][m]:.3f}, "
             f"attr_centroid={results['attr_centroid'][m]:.3f}, "
             f"knn_attr={results['knn_attr'][m]:.3f}, "
             f"neighbors={results['neighbors'][m]:.3f}, "
-            f"hybrid={results['hybrid'][m]:.3f}"
+            f"hybrid={results['hybrid'][m]:.3f}, "
+            f"gnn={results['gnn'][m]:.3f}"
         )
+
+
 
     # Convert to DataFrame and save
     df = results_to_dataframe(results)
