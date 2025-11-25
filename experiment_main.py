@@ -223,7 +223,14 @@ def run_prediction_experiment_on_dataset(
     if not graphs:
         raise ValueError(f"No graphs found in {dataset_path}")
 
-    results = {"prior": {}, "attr_centroid": {}, "knn_attr": {}, "neighbors": {}, "hybrid": {}}
+    results = {
+        "prior": {},
+        "attr_centroid": {},
+        "knn_attr": {},
+        "neighbors": {},
+        "hybrid": {},
+        "gnn": {},
+    }
 
     for m in m_values:
         preds = {k: [] for k in results.keys()}
@@ -231,6 +238,12 @@ def run_prediction_experiment_on_dataset(
 
         for t in range(num_trials):
             G, cluster_labels, attributes, centroids = graphs[t % len(graphs)]
+
+            # Train GNN (Inductive setup)
+            num_classes = len(centroids)
+            # Only print training progress for the first trial of the first m to avoid spam
+            is_first_trial = (t == 0 and m == m_values[0])
+            gnn_model = train_gnn(G, attributes, cluster_labels, num_classes, epochs=30, verbose=is_first_trial)
 
             # Cluster sizes for prior baseline
             cluster_sizes = {}
@@ -249,11 +262,19 @@ def run_prediction_experiment_on_dataset(
                 predict_knn_attribute(attr, attributes, cluster_labels, k=k_knn)
             )
             preds["neighbors"].append(
-                predict_neighbor_majority(observed_edges, cluster_labels)
+                predict_neighbor_majority(observed_edges, cluster_labels, num_clusters=num_classes)
             )
             preds["hybrid"].append(
                 predict_hybrid(attr, centroids, observed_edges, cluster_labels)
             )
+            
+            # GNN Prediction
+            newcomer_id = len(G.nodes)
+            affinity_vector = predict_gnn(
+                gnn_model, G, attributes, newcomer_id, attr, observed_edges
+            )
+            preds["gnn"].append(np.argmax(affinity_vector))
+
             trues.append(true_c)
 
         for method in results.keys():
@@ -264,7 +285,8 @@ def run_prediction_experiment_on_dataset(
             f"attr_centroid={results['attr_centroid'][m]:.3f}, "
             f"knn_attr={results['knn_attr'][m]:.3f}, "
             f"neighbors={results['neighbors'][m]:.3f}, "
-            f"hybrid={results['hybrid'][m]:.3f}"
+            f"hybrid={results['hybrid'][m]:.3f}, "
+            f"gnn={results['gnn'][m]:.3f}"
         )
 
     df = results_to_dataframe(results)
