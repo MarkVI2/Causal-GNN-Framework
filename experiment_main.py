@@ -309,7 +309,7 @@ def run_prediction_experiment_on_dataset(
     return results
 
 
-def run_perturbation_experiment(num_trials: int = 200):
+def run_perturbation_experiment(num_trials: int = 200, dataset_name: str = "synthetic"):
     """Study modularity changes induced by onboarding a newcomer.
 
     Each trial generates a clustered graph, samples a newcomer with a set
@@ -318,6 +318,7 @@ def run_perturbation_experiment(num_trials: int = 200):
 
     Args:
         num_trials (int): Number of Monte Carlo trials to run.
+        dataset_name (str): Name of the dataset for file naming.
 
     Returns:
         pandas.DataFrame: One row per trial with columns:
@@ -365,7 +366,8 @@ def run_perturbation_experiment(num_trials: int = 200):
             )
 
     df = pd.DataFrame(records)
-    csv_path = RESULTS_DIR / "perturbation_modularity.csv"
+    safe_name = dataset_name.replace(" ", "_").replace("/", "_")
+    csv_path = RESULTS_DIR / f"perturbation_modularity_{safe_name}.csv"
     df.to_csv(csv_path, index=False)
     print(f"Saved perturbation results to {csv_path}")
 
@@ -374,8 +376,8 @@ def run_perturbation_experiment(num_trials: int = 200):
     ax.hist(df["delta_modularity"], bins=20)
     ax.set_xlabel("Delta Modularity (Q_after - Q_before)")
     ax.set_ylabel("Frequency")
-    ax.set_title("Distribution of Modularity Change after Onboarding")
-    fig_path = FIGURES_DIR / "perturbation_delta_modularity_hist.png"
+    ax.set_title(f"Distribution of Modularity Change ({dataset_name})")
+    fig_path = FIGURES_DIR / f"perturbation_delta_modularity_hist_{safe_name}.png"
     plt.tight_layout()
     plt.savefig(fig_path, dpi=300)
     plt.close(fig)
@@ -386,8 +388,8 @@ def run_perturbation_experiment(num_trials: int = 200):
     ax.scatter(df["num_cross_edges"], df["delta_modularity"])
     ax.set_xlabel("Number of Cross-Cluster Edges")
     ax.set_ylabel("Delta Modularity")
-    ax.set_title("Cross-Cluster Edges vs Modularity Change")
-    fig_path = FIGURES_DIR / "perturbation_cross_vs_delta.png"
+    ax.set_title(f"Cross-Cluster Edges vs Modularity Change ({dataset_name})")
+    fig_path = FIGURES_DIR / f"perturbation_cross_vs_delta_{safe_name}.png"
     plt.tight_layout()
     plt.savefig(fig_path, dpi=300)
     plt.close(fig)
@@ -408,9 +410,11 @@ if __name__ == "__main__":
         dpath = BASE_DIR / "data" / args.dataset
         print(f"Running prediction experiment on dataset '{args.dataset}'...")
         run_prediction_experiment_on_dataset(dpath, num_trials=args.trials, results_prefix=args.dataset)
+        dataset_name = args.dataset
     else:
         print("Running prediction experiment (synthetic on-the-fly)...")
         run_prediction_experiment(num_trials=args.trials)
+        dataset_name = "synthetic"
 
     print("\nRunning perturbation experiment (synthetic)...")
-    run_perturbation_experiment(num_trials=args.trials)
+    run_perturbation_experiment(num_trials=args.trials, dataset_name=dataset_name)
