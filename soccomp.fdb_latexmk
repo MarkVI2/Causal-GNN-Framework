@@ -1,7 +1,7 @@
 # Fdb version 4
-["pdflatex"] 1764052977.13333 "/home/pilidium/Documents/soccomp/soccomp.tex" "soccomp.pdf" "soccomp" 1764052977.82247 0
+["pdflatex"] 1764056257.82559 "/home/pilidium/Documents/soccomp/soccomp.tex" "soccomp.pdf" "soccomp" 1764056258.50734 0
   "/etc/texmf/web2c/texmf.cnf" 1749546906.67514 475 c0e671620eb5563b2130f56340a5fde8 ""
-  "/home/pilidium/Documents/soccomp/soccomp.tex" 1764052974.10698 40287 69cb2de7b6e1bca7ce2f80b319daf7b7 ""
+  "/home/pilidium/Documents/soccomp/soccomp.tex" 1764056255.70921 33585 86479867c8fc63f2271ef1b2cb90b9d2 ""
   "/usr/share/texlive/texmf-dist/fonts/enc/dvips/base/8r.enc" 1165713224 4850 80dc9bab7f31fb78a000ccfed0e27cab ""
   "/usr/share/texlive/texmf-dist/fonts/map/fontname/texfonts.map" 1577235249 3524 cb3e574dea2d1052e39280babc910dc8 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/adobe/courier/pcrr7t.tfm" 1136768653 960 379cc0019370a9e0208a0a3f949f847a ""
@@ -16,11 +16,15 @@
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/amsfonts/cmextra/cmex7.tfm" 1246382020 1004 54797486969f23fa377b128694d548df ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/amsfonts/cmextra/cmex8.tfm" 1246382020 988 bdf658c3bfc2d96d3c8b02cfc1c94c20 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/amsfonts/symbols/msam10.tfm" 1246382020 916 f87d7c45f9c908e672703b83b72241a3 ""
+  "/usr/share/texlive/texmf-dist/fonts/tfm/public/amsfonts/symbols/msam5.tfm" 1246382020 924 9904cf1d39e9767e7a3622f2a125a565 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/amsfonts/symbols/msam7.tfm" 1246382020 928 2dc8d444221b7a635bb58038579b861a ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/amsfonts/symbols/msbm10.tfm" 1246382020 908 2921f8a10601f252058503cc6570e581 ""
+  "/usr/share/texlive/texmf-dist/fonts/tfm/public/amsfonts/symbols/msbm5.tfm" 1246382020 940 75ac932a52f80982a9f8ea75d03a34cf ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/amsfonts/symbols/msbm7.tfm" 1246382020 940 228d6584342e91276bf566bcf9716b83 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/cm/cmbx10.tfm" 1136768653 1328 c834bbb027764024c09d3d2bf908b5f0 ""
+  "/usr/share/texlive/texmf-dist/fonts/tfm/public/cm/cmbx5.tfm" 1136768653 1332 f817c21a1ba54560425663374f1b651a ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/cm/cmbx6.tfm" 1136768653 1344 8a0be4fe4d376203000810ad4dc81558 ""
+  "/usr/share/texlive/texmf-dist/fonts/tfm/public/cm/cmbx7.tfm" 1136768653 1336 3125ccb448c1a09074e3aa4a9832f130 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/cm/cmbx8.tfm" 1136768653 1332 1fde11373e221473104d6cc5993f046e ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/cm/cmex10.tfm" 1136768653 992 662f679a0b3d2d53c1b94050fdaa3f50 ""
   "/usr/share/texlive/texmf-dist/fonts/tfm/public/cm/cmmi10.tfm" 1136768653 1528 abec98dbc43e172678c11b3b9031252a ""
@@ -120,9 +124,9 @@
   "figures/perturbation_delta_modularity_hist.png" 1763955578.06988 77640 18b23ee7591f19a341185cc234cb093e ""
   "figures/prediction_accuracy_org_onboarding.png" 1763955572.93125 143060 a4e944681a97b74df77345d258e0f47f ""
   "figures/prediction_accuracy_sbm_baseline.png" 1763955523.54575 152143 0cf6b262b09bbe7d7e74b87376e4fda4 ""
-  "soccomp.aux" 1764052977.78897 8728 f0202b1a7d2337a42011e8bddc4ae03a "pdflatex"
-  "soccomp.out" 1764052977.78997 5427 1df6ad70fa968b4814655b702bad2589 "pdflatex"
-  "soccomp.tex" 1764052974.10698 40287 69cb2de7b6e1bca7ce2f80b319daf7b7 ""
+  "soccomp.aux" 1764056258.47236 7585 ba6072d50dd46c1edb8fede193072a23 "pdflatex"
+  "soccomp.out" 1764056258.47336 3997 0737ad50726470c97971d4e6e4244d11 "pdflatex"
+  "soccomp.tex" 1764056255.70921 33585 86479867c8fc63f2271ef1b2cb90b9d2 ""
   (generated)
   "soccomp.aux"
   "soccomp.log"
