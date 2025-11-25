@@ -147,10 +147,11 @@ def run_prediction_experiment(
 
             # GNN
             newcomer_id = len(G.nodes)
-            pred_gnn = predict_gnn(
+            affinity_vector = predict_gnn(
                 gnn_model, G, attributes, newcomer_id, attr, observed_edges
             )
-            preds_gnn.append(pred_gnn)
+            # Take argmax to get the hard cluster assignment for evaluation
+            preds_gnn.append(np.argmax(affinity_vector))
 
             trues.append(true_c)
 
