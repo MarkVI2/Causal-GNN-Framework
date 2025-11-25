@@ -1,3 +1,4 @@
+import argparse
 import torch
 import torch.nn.functional as F
 import numpy as np
@@ -164,6 +165,10 @@ def run_experiment(num_trials=50):
             data_with_newcomer, newcomer_idx = add_newcomer_to_data(data, newcomer_attr, newcomer_edges, node_to_idx)
             data_with_newcomer = data_with_newcomer.to(DEVICE)
             
+            # --- HARD COLD-START SIMULATION ---
+            # Mask newcomer attributes with noise to force topological reasoning
+            data_with_newcomer.x[newcomer_idx] = torch.randn_like(data_with_newcomer.x[newcomer_idx])
+            
             # 5. Causal Explanation
             explainer = CausalGraphExplainer(model, device=DEVICE)
             
@@ -185,14 +190,13 @@ def run_experiment(num_trials=50):
             struct_res = explainer.compare_structure_vs_attributes(data_with_newcomer, newcomer_idx)
             
             # D. Prediction
-            # Get the predicted cluster from the explainer's internal call or re-run
-            # homophily_res contains 'original_confidence' but not the class index directly in top level
-            # Let's just trust the logging
+            predicted_cluster = homophily_res.get('predicted_class', -1)
             
             results.append({
                 'trial_id': trial,
                 'm_edges': m_edges,
                 'true_cluster': true_cluster,
+                'predicted_cluster': predicted_cluster,
                 'ace_homophily_max': max_ace_homophily,
                 'ace_triadic_max': max_ace_triadic,
                 'struct_influence_score': struct_res['ace_structure'],
@@ -215,4 +219,8 @@ def run_experiment(num_trials=50):
     print(f"\nExperiment Complete. Results saved to {output_path}")
 
 if __name__ == "__main__":
-    run_experiment()
+    parser = argparse.ArgumentParser(description="Run Causal Graph Experiment")
+    parser.add_argument("--trials", type=int, default=50, help="Number of Monte Carlo trials to run")
+    args = parser.parse_args()
+    
+    run_experiment(num_trials=args.trials)
