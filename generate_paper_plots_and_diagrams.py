@@ -19,16 +19,21 @@ plt.style.use('seaborn-v0_8-whitegrid')
 sns.set_context("paper", font_scale=1.5)
 plt.rcParams['font.family'] = 'serif'
 
-def load_data(dataset_name=None):
-    # If dataset_name is provided, try to load specific results file
-    # But run_causal_experiment.py currently saves to a fixed filename "causal_analysis_results.csv"
-    # regardless of dataset.
-    # To support dataset names in plots, we should probably pass it as a title argument.
-    # For now, we'll just load the standard file.
-    if not RESULTS_FILE.exists():
-        print(f"Error: {RESULTS_FILE} not found. Please run the experiment first.")
+def load_data(dataset_name="Synthetic"):
+    if not dataset_name:
+        dataset_name = "Synthetic"
+        
+    safe_name = dataset_name.replace(" ", "_").replace("/", "_")
+    file_path = Path("results") / f"causal_analysis_results_{safe_name}.csv"
+    
+    # Backward compatibility for "Synthetic" if specific file doesn't exist but default does
+    if not file_path.exists() and dataset_name == "Synthetic" and RESULTS_FILE.exists():
+        return pd.read_csv(RESULTS_FILE)
+        
+    if not file_path.exists():
+        print(f"Error: {file_path} not found. Please run the experiment first.")
         return None
-    return pd.read_csv(RESULTS_FILE)
+    return pd.read_csv(file_path)
 
 def calculate_metrics(df, dataset_name="Synthetic"):
     print(f"\n--- Research Metrics Calculation ({dataset_name}) ---")
@@ -113,10 +118,14 @@ def plot_causal_crossover(df, dataset_name="Synthetic"):
         plt.axvline(x=m_cross, color='gray', linestyle=':', alpha=0.5)
         plt.text(m_cross, plt.ylim()[0], f' Crossover\n @ m={m_cross}', verticalalignment='bottom')
 
+    if not dataset_name:
+        dataset_name = "Synthetic"
+    safe_name = dataset_name.replace(" ", "_").replace("/", "_")
+    
     plt.tight_layout()
-    plt.savefig(FIGURES_DIR / "causal_crossover.png", dpi=300)
+    plt.savefig(FIGURES_DIR / f"causal_crossover_{safe_name}.png", dpi=300)
     plt.close()
-    print("Generated Plot 1: causal_crossover.png")
+    print(f"Generated Plot 1: causal_crossover_{safe_name}.png")
 
 def plot_causal_reasoner(df, dataset_name="Synthetic"):
     """
@@ -174,10 +183,14 @@ def plot_causal_reasoner(df, dataset_name="Synthetic"):
     plt.legend(fontsize=12)
     plt.grid(axis='y', linestyle='--', alpha=0.7)
     
+    if not dataset_name:
+        dataset_name = "Synthetic"
+    safe_name = dataset_name.replace(" ", "_").replace("/", "_")
+
     plt.tight_layout()
-    plt.savefig(FIGURES_DIR / "causal_reasoner_mechanisms.png", dpi=300)
+    plt.savefig(FIGURES_DIR / f"causal_reasoner_mechanisms_{safe_name}.png", dpi=300)
     plt.close()
-    print("Generated Plot 2: causal_reasoner_mechanisms.png")
+    print(f"Generated Plot 2: causal_reasoner_mechanisms_{safe_name}.png")
 
 def draw_workflow_diagram():
     """
@@ -254,11 +267,14 @@ def draw_workflow_diagram():
     plt.close()
     print("Generated Diagram: project_causal_workflow.png")
 
-def generate_markdown_report(df):
+def generate_markdown_report(df, dataset_name="Synthetic"):
     """
     Generates a structured Markdown report summarizing the experiment findings.
     """
-    report_path = Path("results/experiment_findings.md")
+    if not dataset_name:
+        dataset_name = "Synthetic"
+    safe_name = dataset_name.replace(" ", "_").replace("/", "_")
+    report_path = Path(f"results/experiment_findings_{safe_name}.md")
     
     # Pre-calculate metrics per m_edges
     grouped = df.groupby('m_edges')
@@ -285,7 +301,7 @@ def generate_markdown_report(df):
     summary_df = pd.DataFrame(summary_data)
     
     with open(report_path, "w") as f:
-        f.write("# Experiment Findings: Causal Analysis of Cold-Start Onboarding\n\n")
+        f.write(f"# Experiment Findings: Causal Analysis of Cold-Start Onboarding ({dataset_name})\n\n")
         
         # 1. Executive Summary Table
         f.write("## 1. Executive Summary\n\n")
@@ -375,7 +391,7 @@ def generate_all_artifacts(dataset_name="Synthetic"):
         plot_causal_crossover(df, dataset_name=dataset_name)
         plot_causal_reasoner(df, dataset_name=dataset_name)
         draw_workflow_diagram()
-        generate_markdown_report(df)
+        generate_markdown_report(df, dataset_name=dataset_name)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate Paper Plots and Diagrams")
