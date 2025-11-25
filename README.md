@@ -73,6 +73,46 @@ pip install -r requirements.txt
 
 ---
 
+## Causal Analysis (Newcomer Cold-Start)
+
+This project includes a specialized pipeline to analyze the **Causal
+Mechanisms** of the Cold-Start problem.
+
+### 1. Run the Causal Experiment
+
+This script trains a GraphSAGE model and runs a "Hard Cold-Start" simulation
+(masking newcomer attributes) to force the model to rely on topology. It
+performs Monte Carlo trials to calculate Average Causal Effect (ACE) for edges.
+
+```bash
+# Run 50 trials (default)
+python run_causal_experiment.py
+
+# Run custom number of trials
+python run_causal_experiment.py --trials 100
+```
+
+### 2. Generate Plots and Report
+
+This script analyzes the results, calculates research metrics (Accuracy, F1,
+Fidelity), generates publication-ready plots, and writes an automated
+interpretation report.
+
+```bash
+python generate_paper_plots_and_diagrams.py
+```
+
+**Outputs:**
+
+- `results/experiment_findings.md`: Automated research report.
+- `figures/causal_crossover.png`: Plot showing the transition from Attribute to
+  Structure dominance.
+- `figures/causal_reasoner_mechanisms.png`: Stacked bar chart of Homophily vs.
+  Triadic Closure.
+- `figures/project_causal_workflow.png`: Diagram of the XAI pipeline.
+
+---
+
 ## Notation
 
 See `notation.md` for all symbols and conventions.

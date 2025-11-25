@@ -172,6 +172,7 @@ class CausalGraphExplainer:
         if not neighbors:
             return {
                 "status": "No neighbors found",
+                "predicted_class": pred_class,
                 "original_confidence": conf_orig,
                 "ace_scores": {},
                 "hub_analysis": [],
@@ -243,6 +244,7 @@ class CausalGraphExplainer:
                 break
                 
         return {
+            'predicted_class': pred_class,
             'original_confidence': conf_orig,
             'ace_scores': ace_scores,
             'hub_analysis': hub_analysis,

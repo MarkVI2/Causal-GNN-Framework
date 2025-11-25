@@ -65,6 +65,19 @@ Where:
 - $P(y=k|\cdot)$: The probability assigned by the model to the originally
   predicted class $k$.
 
+### Fidelity (Faithfulness)
+
+Fidelity measures how faithful the explanation (identified important edges) is
+to the model's true behavior.
+
+- **Fidelity- ($Fid_-$)**: The drop in prediction probability when the "most
+  important" causal features (edges with high ACE) are removed.
+  $$Fid_- = P(y=k|G) - P(y=k|G_{do(E_{important}=\emptyset)})$$ High $Fid_-$
+  implies the model relies heavily on those features (Structural Fragility).
+
+- **Fidelity+ ($Fid_+$)**: The prediction probability when _only_ the important
+  features are kept.
+
 ### Structure vs. Attribute Dominance
 
 To quantify the relative importance of topological structure versus node
