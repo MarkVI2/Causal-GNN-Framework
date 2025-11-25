@@ -42,22 +42,35 @@ predictions.
 
 ## 3. System Architecture & Implementation
 
-### A. Orchestration (`run_causal_experiment.py`)
+### A. Orchestration (`experiment_main.py`)
 
-- **Role:** Master script for training and inference.
+- **Role:** Unified entry point for all experiments (Prediction, Perturbation,
+  and Causal Analysis).
 - **Workflow:**
-  1.  Generates SBM graphs with clusters.
-  2.  Trains `GraphSAGE` (Inductive) with divergence sanity checks (NaN/Inf
-      detection).
-  3.  Simulates **"Hard Cold-Start"**:
-      - **Attribute Masking:** Newcomer attributes are overwritten with Gaussian
-        noise (`torch.randn_like`) during inference.
-      - This forces the model to rely _only_ on graph topology.
-  4.  Runs Monte Carlo trials ($N=50$ default) varying the number of edges $m$.
-  5.  Logs results to `results/causal_analysis_results.csv`.
-- **CLI:** Supports `--num_trials` argument via `argparse`.
+  - **Synthetic Data:**
+    1.  Generates SBM graphs on-the-fly or loads from file.
+    2.  Trains `GraphSAGE` (Inductive).
+    3.  Runs Prediction Experiment (Heuristics vs GNN).
+    4.  Runs Perturbation Experiment (Modularity analysis).
+    5.  Runs Causal Analysis (Hard Cold-Start simulation).
+  - **Reddit Data (`--dataset reddit`):**
+    1.  Loads Reddit dataset via `RedditAdapter` (handles download/integrity).
+    2.  Trains `GraphSAGE` using `NeighborLoader` for scalability.
+    3.  Runs Prediction Experiment (Heuristics vs GNN) on sampled subgraphs.
+    4.  Runs Causal Analysis on the same subgraphs.
+    5.  (Skips Perturbation due to scale).
+- **CLI:** Supports `--dataset`, `--trials`, `--m_values` arguments.
 
-### B. Causal Explainer (`causal_explainer.py`)
+### B. Data Adapters (`data_adapters/`)
+
+- **`reddit_loader.py`:**
+  - Manages the large-scale Reddit dataset (PyG `Reddit`).
+  - Implements integrity checks for raw files.
+  - Provides `sample_reddit_newcomer` to simulate cold-start scenarios by
+    sampling a newcomer and their local subgraph (2-hop context).
+  - Uses `NeighborLoader` for efficient mini-batch training.
+
+### C. Causal Explainer (`causal_explainer.py`)
 
 - **Role:** The XAI engine.
 - **Key Methods:**
@@ -66,7 +79,7 @@ predictions.
   - `compare_structure_vs_attributes`: Global structural vs. attribute
     perturbation.
 
-### C. Reporting (`generate_paper_plots_and_diagrams.py`)
+### D. Reporting (`generate_paper_plots_and_diagrams.py`)
 
 - **Role:** Analysis and Visualization.
 - **Outputs:**
@@ -93,9 +106,11 @@ To ensure scalability and performance during the Monte Carlo simulations:
     - Runs a **single forward pass** of the GNN to get predictions for all
       counterfactuals simultaneously.
 
-3.  **CPU Threading:**
-    - Optimized `torch.set_num_threads()` for data loading operations when
-      running on CPU.
+3.  **Scalable Training (Reddit):**
+    - Uses `NeighborLoader` (`gnn_trainer.py`) to train GraphSAGE on the large
+      Reddit graph (230k nodes) without loading the full adjacency matrix into
+      memory for every operation.
+    - Requires `torch-sparse` and `torch-scatter` for efficient sampling.
 
 ## 5. Key Experimental Findings (Hard Cold-Start)
 
