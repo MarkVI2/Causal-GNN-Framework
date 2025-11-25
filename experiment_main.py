@@ -37,10 +37,21 @@ from prediction_algorithms import (
     predict_hybrid,
     predict_gnn,
 )
-from gnn_trainer import train_gnn
+from gnn_trainer import train_gnn, train_reddit_model
 from evaluation import evaluate, results_to_dataframe
 from perturbation import onboarding_modularity_change
+from data_adapters.reddit_loader import RedditAdapter
+from gnn_model import GraphSAGE
+import torch
+from tqdm import tqdm
+from torch_geometric.utils import from_networkx
+from torch_geometric.data import Data
+from causal_explainer import CausalGraphExplainer
+from generate_paper_plots_and_diagrams import generate_all_artifacts
+import torch.nn.functional as F
+import networkx as nx
 
+DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')
 
 BASE_DIR = Path(__file__).resolve().parent
 RESULTS_DIR = BASE_DIR / "results"
@@ -398,6 +409,426 @@ def run_perturbation_experiment(num_trials: int = 200, dataset_name: str = "synt
     return df
 
 
+def run_reddit_prediction_experiment(num_trials=100, m_values=[3, 5, 10]):
+    """Runs the prediction experiment on Reddit data."""
+    print("Initializing Reddit Adapter...")
+    adapter = RedditAdapter()
+    train_loader = adapter.get_train_loader(batch_size=1024)
+    
+    # Train Model
+    DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')
+    in_channels = adapter.dataset.num_features
+    hidden_channels = 64
+    out_channels = adapter.dataset.num_classes
+    
+    model = GraphSAGE(in_channels, hidden_channels, out_channels).to(DEVICE)
+    model = train_reddit_model(model, train_loader, epochs=5)
+    model.eval()
+    
+    # Compute Global Stats
+    print("Computing global stats...")
+    y = adapter.data.y.numpy()
+    x = adapter.data.x.numpy()
+    cluster_sizes = {}
+    centroids = []
+    unique_classes = sorted(list(set(y)))
+    for c in unique_classes:
+        mask = (y == c)
+        cluster_sizes[c] = np.sum(mask)
+        centroids.append(np.mean(x[mask], axis=0))
+    centroids = np.array(centroids)
+    
+    results = {
+        "prior": {},
+        "attr_centroid": {},
+        "knn_attr": {},
+        "neighbors": {},
+        "hybrid": {},
+        "gnn": {},
+    }
+    
+    for m in m_values:
+        print(f"\nEvaluating for m={m} edges...")
+        preds = {k: [] for k in results.keys()}
+        trues = []
+        
+        for trial in tqdm(range(num_trials)):
+            try:
+                newcomer_idx, attr, sampled_edges, true_label, _ = adapter.sample_reddit_newcomer(m_edges=m, split='test')
+                G_sub, newcomer_sub_idx, sub_to_orig, attributes_sub, labels_sub = adapter.get_local_context(
+                    newcomer_idx, sampled_edges, hops=2
+                )
+                
+                # Heuristics
+                preds["prior"].append(np.argmax(predict_prior(cluster_sizes)))
+                preds["attr_centroid"].append(np.argmax(predict_attribute_centroid(attr, centroids)))
+                
+                attributes_for_knn = attributes_sub.copy()
+                if newcomer_sub_idx in attributes_for_knn:
+                    del attributes_for_knn[newcomer_sub_idx]
+                preds["knn_attr"].append(np.argmax(predict_knn_attribute(attr, attributes_for_knn, labels_sub, k=5)))
+                
+                neighbors_sub = list(G_sub.neighbors(newcomer_sub_idx))
+                probs_neighbor = predict_neighbor_majority(neighbors_sub, labels_sub, num_clusters=out_channels)
+                preds["neighbors"].append(np.argmax(probs_neighbor))
+                
+                probs_attr = predict_attribute_centroid(attr, centroids)
+                probs_hybrid = (probs_attr + probs_neighbor) / 2
+                preds["hybrid"].append(np.argmax(probs_hybrid))
+                
+                # GNN
+                data_sub = from_networkx(G_sub)
+                num_nodes_sub = G_sub.number_of_nodes()
+                x_list = [attributes_sub[i] for i in range(num_nodes_sub)]
+                data_sub.x = torch.tensor(np.array(x_list), dtype=torch.float).to(DEVICE)
+                data_sub.edge_index = data_sub.edge_index.to(DEVICE)
+                
+                with torch.no_grad():
+                    out = model(data_sub.x, data_sub.edge_index)
+                    pred_gnn = out[newcomer_sub_idx].argmax().item()
+                preds["gnn"].append(pred_gnn)
+                
+                # Causal Analysis (Integrated)
+                # We run this for every trial to get the full picture
+                # Re-using the same subgraph and model
+                explainer = CausalGraphExplainer(model, device=DEVICE)
+                
+                # Prepare data for explainer (needs y)
+                y_list = [labels_sub[i] for i in range(num_nodes_sub)]
+                data_sub.y = torch.tensor(y_list, dtype=torch.long).to(DEVICE)
+                
+                # Homophily
+                homophily_res = explainer.explain_homophily(data_sub, newcomer_sub_idx)
+                
+                # Structure vs Attribute
+                struct_res = explainer.compare_structure_vs_attributes(data_sub, newcomer_sub_idx)
+                
+                # We can store these causal results if needed, or just print/log them
+                # For now, let's just ensure it runs as requested.
+                # If we want to save them, we'd need a separate results structure.
+                
+                trues.append(true_label)
+                
+            except Exception as e:
+                print(f"Trial failed: {e}")
+                continue
+                
+        for method in results.keys():
+            results[method][m] = evaluate(preds[method], trues)
+            
+        print(f"[Reddit m={m}] GNN Acc: {results['gnn'][m]:.3f}")
+        
+    # Save and Plot
+    df = results_to_dataframe(results)
+    csv_path = RESULTS_DIR / "prediction_accuracy_reddit.csv"
+    df.to_csv(csv_path, index=False)
+    
+    fig, ax = plt.subplots()
+    for method in results.keys():
+        ms = sorted(results[method].keys())
+        accs = [results[method][mm] for mm in ms]
+        ax.plot(ms, accs, marker="o", label=method)
+    ax.set_xlabel("Number of Observed Edges (m)")
+    ax.set_ylabel("Accuracy")
+    ax.set_title("Reddit Prediction Accuracy")
+    ax.legend(); ax.grid(True)
+    plt.savefig(FIGURES_DIR / "prediction_accuracy_reddit.png", dpi=300)
+    
+    return results
+
+
+def run_causal_analysis(num_trials=50, dataset_path=None, dataset_type='synthetic'):
+    setup_environment()
+    
+    results = []
+    
+    print(f"Running Causal Experiment with {num_trials} trials...")
+    
+    # Reddit Setup
+    if dataset_type == 'reddit':
+        # Note: For Reddit, we already ran causal analysis inside run_reddit_prediction_experiment
+        # But if this function is called separately, we need to re-initialize.
+        # However, the current architecture calls this separately in the main block.
+        # Let's implement it here properly.
+        print("Initializing Reddit Adapter...")
+        adapter = RedditAdapter()
+        train_loader = adapter.get_train_loader(batch_size=1024)
+        
+        # Train Model Once
+        in_channels = adapter.dataset.num_features
+        hidden_channels = 64
+        out_channels = adapter.dataset.num_classes
+        
+        model = GraphSAGE(in_channels, hidden_channels, out_channels).to(DEVICE)
+        model = train_reddit_model(model, train_loader, epochs=5)
+        model.eval()
+    elif dataset_path:
+        print(f"Loading data from: {dataset_path}")
+    
+    for trial in range(num_trials):
+        try:
+            m_edges = np.random.randint(3, 11)
+            
+            if dataset_type == 'reddit':
+                # Reddit Logic
+                newcomer_idx, attr, sampled_edges, true_cluster, _ = adapter.sample_reddit_newcomer(m_edges=m_edges, split='test')
+                
+                # Get Local Context
+                G_sub, newcomer_sub_idx, sub_to_orig, attributes_sub, labels_sub = adapter.get_local_context(
+                    newcomer_idx, sampled_edges, hops=2
+                )
+                
+                # Convert to PyG Data
+                data_sub = from_networkx(G_sub)
+                num_nodes_sub = G_sub.number_of_nodes()
+                x_list = [attributes_sub[i] for i in range(num_nodes_sub)]
+                y_list = [labels_sub[i] for i in range(num_nodes_sub)]
+                
+                data_sub.x = torch.tensor(np.array(x_list), dtype=torch.float)
+                data_sub.y = torch.tensor(y_list, dtype=torch.long)
+                data_with_newcomer = data_sub.to(DEVICE)
+                newcomer_idx = newcomer_sub_idx # Update idx to be relative to subgraph
+                
+                # Model is already trained and ready
+                
+            else:
+                # Synthetic/File Logic
+                # 1. Generate Base Graph
+                if dataset_path:
+                    G, cluster_labels, attributes, centroids = load_graph_from_dataset(dataset_path, trial)
+                else:
+                    G, cluster_labels, attributes, centroids = generate_clustered_graph(num_clusters=3, sizes=[50]*3)
+                
+                data, node_to_idx = prepare_data_object(G, attributes, cluster_labels)
+                
+                # 2. Initialize and Train Model
+                in_channels = data.x.shape[1]
+                hidden_channels = 32
+                out_channels = len(set(cluster_labels.values()))
+                
+                model = GraphSAGE(in_channels, hidden_channels, out_channels).to(DEVICE)
+                model = train_model(model, data, epochs=50)
+                
+                # 3. Generate Newcomer
+                newcomer_attr, newcomer_edges, true_cluster = generate_newcomer(
+                    G, centroids, cluster_labels, num_edges=m_edges
+                )
+                
+                # 4. Prepare Data with Newcomer
+                data_with_newcomer, newcomer_idx = add_newcomer_to_data(data, newcomer_attr, newcomer_edges, node_to_idx)
+                data_with_newcomer = data_with_newcomer.to(DEVICE)
+                
+                # --- HARD COLD-START SIMULATION ---
+                # Mask newcomer attributes with noise to force topological reasoning
+                data_with_newcomer.x[newcomer_idx] = torch.randn_like(data_with_newcomer.x[newcomer_idx])
+            
+            # 5. Causal Explanation
+            explainer = CausalGraphExplainer(model, device=DEVICE)
+            
+            # A. Homophily Analysis
+            homophily_res = explainer.explain_homophily(data_with_newcomer, newcomer_idx)
+            # We can aggregate ACE scores. Let's take the max ACE (most influential edge)
+            max_ace_homophily = 0.0
+            if homophily_res['ace_scores']:
+                max_ace_homophily = max(homophily_res['ace_scores'].values())
+                
+            # B. Triadic Closure Analysis
+            triadic_res = explainer.explain_triadic_closure(data_with_newcomer, newcomer_idx)
+            # Max synergy or max ACE both
+            max_ace_triadic = 0.0
+            if triadic_res['triangle_details']:
+                max_ace_triadic = max([t['ace_both'] for t in triadic_res['triangle_details']])
+                
+            # C. Structure vs Attribute
+            struct_res = explainer.compare_structure_vs_attributes(data_with_newcomer, newcomer_idx)
+            
+            # D. Prediction
+            predicted_cluster = homophily_res.get('predicted_class', -1)
+            
+            results.append({
+                'trial_id': trial,
+                'm_edges': m_edges,
+                'true_cluster': true_cluster,
+                'predicted_cluster': predicted_cluster,
+                'ace_homophily_max': max_ace_homophily,
+                'ace_triadic_max': max_ace_triadic,
+                'struct_influence_score': struct_res['ace_structure'],
+                'attr_influence_score': struct_res['ace_attributes'],
+                'struct_vs_attr_ratio': struct_res['ratio_struct_attr'],
+                'dominant_signal': struct_res['dominant_signal']
+            })
+            
+            if trial % 10 == 0:
+                print(f"Trial {trial}/{num_trials} completed.")
+                
+        except RuntimeError as e:
+            print(f"Trial {trial} failed: {e}")
+            continue
+            
+    # Determine dataset name and output path
+    if dataset_type == 'reddit':
+        dataset_name = "Reddit"
+    elif dataset_path:
+        dataset_name = Path(dataset_path).name
+    else:
+        dataset_name = "Synthetic"
+    
+    safe_name = dataset_name.replace(" ", "_").replace("/", "_")
+    output_filename = f"causal_analysis_results_{safe_name}.csv"
+    output_path = RESULTS_DIR / output_filename
+
+    # Save Results
+    df = pd.DataFrame(results)
+    df.to_csv(output_path, index=False)
+    print(f"\nExperiment Complete. Results saved to {output_path}")
+    
+    # Generate Plots and Report
+    print(f"\nGenerating plots and report for dataset: {dataset_name}...")
+    generate_all_artifacts(dataset_name=dataset_name)
+
+
+def setup_environment():
+    """Configures device and threading for optimization."""
+    print(f"Using device: {DEVICE}")
+    if DEVICE.type == 'cpu':
+        torch.set_num_threads(torch.get_num_threads()) # Maximize CPU usage
+    
+    # Set seeds for reproducibility
+    torch.manual_seed(42)
+    np.random.seed(42)
+
+
+def train_model(model, data, epochs=100, lr=0.01):
+    """
+    Trains the GraphSAGE model with sanity checks for divergence.
+    """
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    model.train()
+    data = data.to(DEVICE)
+    
+    best_loss = float('inf')
+    best_state = None
+    
+    print("\n--- Starting Training ---")
+    for epoch in range(epochs):
+        optimizer.zero_grad()
+        out = model(data.x, data.edge_index)
+        
+        loss = F.nll_loss(out, data.y)
+        
+        # Sanity Check: Divergence
+        if torch.isnan(loss) or torch.isinf(loss):
+            raise RuntimeError(f"!!! CRITICAL FAILURE: Model diverged at Epoch {epoch} !!!\n"
+                               f"Loss is {loss.item()}. Likely causes: Learning rate too high, Exploding Gradients.")
+            
+        loss.backward()
+        optimizer.step()
+        
+        if loss.item() < best_loss:
+            best_loss = loss.item()
+            best_state = model.state_dict()
+            
+        if epoch % 10 == 0:
+            print(f"[Epoch {epoch:03d}] Loss: {loss.item():.4f}")
+            
+    print("--- Training Complete ---\n")
+    model.load_state_dict(best_state)
+    return model
+
+
+def prepare_data_object(G, attributes, cluster_labels):
+    """Converts NetworkX/Dict data to PyG Data object."""
+    
+    # Sort nodes to ensure consistent ordering
+    sorted_nodes = sorted(list(G.nodes()))
+    node_to_idx = {node: i for i, node in enumerate(sorted_nodes)}
+    
+    # Features
+    # Convert list of arrays to single array first for performance
+    x = torch.tensor(np.array([attributes[n] for n in sorted_nodes]), dtype=torch.float)
+    
+    # Labels
+    y = torch.tensor([cluster_labels[n] for n in sorted_nodes], dtype=torch.long)
+    
+    # Edges
+    edge_index = []
+    for u, v in G.edges():
+        edge_index.append([node_to_idx[u], node_to_idx[v]])
+        edge_index.append([node_to_idx[v], node_to_idx[u]]) # Undirected
+    
+    edge_index = torch.tensor(edge_index, dtype=torch.long).t().contiguous()
+    
+    data = Data(x=x, edge_index=edge_index, y=y)
+    return data, node_to_idx
+
+
+def add_newcomer_to_data(data, newcomer_attr, newcomer_edges, node_to_idx):
+    """
+    Adds a newcomer node to the PyG Data object for inductive inference.
+    Returns a new Data object.
+    """
+    # 1. Append feature
+    newcomer_x = torch.tensor(newcomer_attr, dtype=torch.float).unsqueeze(0) # (1, F)
+    newcomer_x = newcomer_x.to(data.x.device)
+    new_x = torch.cat([data.x, newcomer_x], dim=0)
+    
+    # 2. Newcomer Index
+    newcomer_idx = data.num_nodes
+    
+    # 3. Append Edges
+    new_edges = []
+    for neighbor in newcomer_edges:
+        if neighbor in node_to_idx:
+            n_idx = node_to_idx[neighbor]
+            new_edges.append([newcomer_idx, n_idx])
+            new_edges.append([n_idx, newcomer_idx])
+            
+    if new_edges:
+        new_edge_tensor = torch.tensor(new_edges, dtype=torch.long).t().contiguous()
+        new_edge_tensor = new_edge_tensor.to(data.edge_index.device)
+        new_edge_index = torch.cat([data.edge_index, new_edge_tensor], dim=1)
+    else:
+        new_edge_index = data.edge_index
+        
+    # Create new Data object (y is not needed for newcomer inference usually, but we can keep old y)
+    # We don't have a label for newcomer yet (that's what we predict), so we can pad y or ignore
+    new_data = Data(x=new_x, edge_index=new_edge_index)
+    
+    return new_data, newcomer_idx
+
+
+def load_graph_from_dataset(dataset_path, trial_idx):
+    """Loads a graph and metadata from the dataset directory."""
+    import json
+    dataset_path = Path(dataset_path)
+    
+    # Load metadata to get num_graphs
+    with open(dataset_path / "metadata.json", "r") as f:
+        metadata = json.load(f)
+    
+    num_graphs = metadata["num_graphs"]
+    idx = trial_idx % num_graphs
+    
+    # Load Graph
+    G = nx.read_edgelist(dataset_path / f"graph_{idx}.edgelist", nodetype=int)
+    
+    # Load Attributes
+    attr_matrix = np.load(dataset_path / f"attributes_{idx}.npy")
+    
+    # Load Labels
+    df_labels = pd.read_csv(dataset_path / f"cluster_labels_{idx}.csv")
+    cluster_labels = dict(zip(df_labels.node, df_labels.cluster))
+    
+    # Map attributes to nodes
+    sorted_nodes_from_labels = sorted(cluster_labels.keys())
+    attributes = {node: attr_matrix[i] for i, node in enumerate(sorted_nodes_from_labels)}
+    
+    # Load Centroids
+    centroids = np.load(dataset_path / "centroids.npy")
+    
+    return G, cluster_labels, attributes, centroids
+
+
 if __name__ == "__main__":
     import argparse
 
@@ -406,15 +837,32 @@ if __name__ == "__main__":
     parser.add_argument("--trials", type=int, default=200, help="Trials per m value")
     args = parser.parse_args()
 
-    if args.dataset:
+    if args.dataset.lower() == 'reddit':
+        print("=== Running Reddit Prediction Experiment ===")
+        run_reddit_prediction_experiment(num_trials=args.trials)
+        
+        print("\n=== Running Reddit Causal Analysis ===")
+        run_causal_analysis(num_trials=args.trials, dataset_type='reddit')
+        
+        print("\n(Skipping Perturbation Experiment for Reddit due to graph size constraints)")
+        
+    elif args.dataset:
         dpath = BASE_DIR / "data" / args.dataset
         print(f"Running prediction experiment on dataset '{args.dataset}'...")
         run_prediction_experiment_on_dataset(dpath, num_trials=args.trials, results_prefix=args.dataset)
-        dataset_name = args.dataset
+        
+        print("\nRunning perturbation experiment...")
+        run_perturbation_experiment(num_trials=args.trials, dataset_name=args.dataset)
+        
+        print("\nRunning causal analysis...")
+        run_causal_analysis(num_trials=args.trials, dataset_path=dpath, dataset_type='file')
+        
     else:
         print("Running prediction experiment (synthetic on-the-fly)...")
         run_prediction_experiment(num_trials=args.trials)
-        dataset_name = "synthetic"
 
-    print("\nRunning perturbation experiment (synthetic)...")
-    run_perturbation_experiment(num_trials=args.trials, dataset_name=dataset_name)
+        print("\nRunning perturbation experiment (synthetic)...")
+        run_perturbation_experiment(num_trials=args.trials, dataset_name="synthetic")
+        
+        print("\nRunning causal analysis (synthetic)...")
+        run_causal_analysis(num_trials=args.trials, dataset_type='synthetic')
