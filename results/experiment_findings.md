@@ -4,28 +4,28 @@
 
 | m_edges | Accuracy | Macro-F1 | Fidelity- |
 | :--- | :--- | :--- | :--- |
-| 3 | 0.7727 | 0.6833 | 0.2519 |
-| 4 | 0.8800 | 0.8455 | 0.1254 |
-| 5 | 0.8800 | 0.8685 | 0.1089 |
-| 6 | 0.7727 | 0.7528 | 0.0830 |
-| 7 | 0.7895 | 0.7957 | 0.0736 |
-| 8 | 0.8286 | 0.8203 | 0.0436 |
-| 9 | 0.9615 | 0.9597 | 0.0392 |
-| 10 | 0.7692 | 0.7667 | 0.0742 |
+| 3 | 0.9091 | 0.8894 | 0.2068 |
+| 4 | 0.8000 | 0.7925 | 0.1304 |
+| 5 | 0.9200 | 0.9303 | 0.0684 |
+| 6 | 0.8182 | 0.8159 | 0.0853 |
+| 7 | 0.8947 | 0.8806 | 0.0561 |
+| 8 | 0.8286 | 0.8259 | 0.0938 |
+| 9 | 0.7308 | 0.6871 | 0.0873 |
+| 10 | 0.8846 | 0.8556 | 0.0370 |
 
 ## 2. Resilience Analysis (Fidelity)
 
-Fidelity analysis shows a change from 0.2519 at $m=3$ to 0.0742 at $m=10$.
+The network demonstrates a clear transition from structural fragility to resilience. At low connectivity ($m=3$), the prediction is highly sensitive to specific edges (Fidelity > 10%), whereas at high connectivity ($m=10$), the topology becomes robust.
 
 ## 3. Performance Analysis
 
-The model achieved a peak accuracy of **0.9615**.
+The model achieved a peak accuracy of **0.9200**.
 
-Accuracy trend: 0.7727 ($m=3$) -> 0.7692 ($m=10$).
+Accuracy trend: 0.9091 ($m=3$) -> 0.8846 ($m=10$).
 
 ## 4. Causal Mechanism Breakdown
 
-* **Average Homophily Influence:** 0.1000
-* **Average Triadic Closure Influence:** 0.0411
+* **Average Homophily Influence:** 0.0957
+* **Average Triadic Closure Influence:** 0.0637
 
 On average, **Direct Homophily** is the dominant causal mechanism driving predictions.
