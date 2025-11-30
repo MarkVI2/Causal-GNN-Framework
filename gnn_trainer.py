@@ -4,6 +4,7 @@ from torch_geometric.data import Data
 import numpy as np
 import os
 from gnn_model import GraphSAGE
+from tqdm import tqdm
 
 def get_optimal_device():
     """Determine the best available device for training."""
@@ -108,4 +109,46 @@ def train_gnn(G, attributes, cluster_labels, num_classes, hidden_channels=16, ep
             print(f"Epoch {epoch:03d}/{epochs}: Loss {current_loss:.4f}")
 
         
+    return model
+
+def train_reddit_model(model, loader, epochs=5, lr=0.01):
+    """
+    Trains the GraphSAGE model on Reddit using NeighborLoader.
+    """
+    device = get_optimal_device()
+    model = model.to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    model.train()
+    
+    print(f"\n--- Starting Training on Reddit (Device: {device}) ---")
+    for epoch in range(epochs):
+        total_loss = 0
+        total_nodes = 0
+        
+        pbar = tqdm(loader, desc=f"Epoch {epoch+1}/{epochs}")
+        for batch in pbar:
+            batch = batch.to(device)
+            optimizer.zero_grad()
+            
+            # Forward pass
+            # batch.x is features of all nodes in the batch (target + neighbors)
+            # batch.edge_index is edges in the subgraph
+            out = model(batch.x, batch.edge_index)
+            
+            # We only compute loss on the target nodes (batch_size)
+            # In NeighborLoader, the first batch_size nodes are the target nodes
+            batch_size = batch.batch_size
+            out = out[:batch_size]
+            y = batch.y[:batch_size]
+            
+            loss = F.nll_loss(out, y)
+            loss.backward()
+            optimizer.step()
+            
+            total_loss += loss.item() * batch_size
+            total_nodes += batch_size
+            
+            pbar.set_postfix({"loss": total_loss / total_nodes})
+            
+    print("--- Training Complete ---\n")
     return model
