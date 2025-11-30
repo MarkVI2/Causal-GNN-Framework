@@ -26,10 +26,10 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-from generate_graph import generate_clustered_graph
-from dataset_generation import load_dataset
-from generate_newcomer import generate_newcomer
-from prediction_algorithms import (
+from data_generation.generate_graph import generate_clustered_graph
+from data_generation.dataset_generation import load_dataset
+from data_generation.generate_newcomer import generate_newcomer
+from models.prediction_algorithms import (
     predict_prior,
     predict_attribute_centroid,
     predict_knn_attribute,
@@ -37,23 +37,23 @@ from prediction_algorithms import (
     predict_hybrid,
     predict_gnn,
 )
-from gnn_trainer import train_gnn, train_reddit_model
-from evaluation import evaluate, results_to_dataframe
-from perturbation import onboarding_modularity_change
+from models.gnn_trainer import train_gnn, train_reddit_model
+from analysis.evaluation import evaluate, results_to_dataframe
+from data_generation.perturbation import onboarding_modularity_change
 from data_adapters.reddit_loader import RedditAdapter
-from gnn_model import GraphSAGE
+from models.gnn_model import GraphSAGE
 import torch
 from tqdm import tqdm
 from torch_geometric.utils import from_networkx
 from torch_geometric.data import Data
-from causal_explainer import CausalGraphExplainer
-from generate_paper_plots_and_diagrams import generate_all_artifacts
+from analysis.causal_explainer import CausalGraphExplainer
+from plotting.generate_paper_plots_and_diagrams import generate_all_artifacts
 import torch.nn.functional as F
 import networkx as nx
 
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 RESULTS_DIR = BASE_DIR / "results"
 FIGURES_DIR = BASE_DIR / "figures"
 

@@ -3,7 +3,7 @@ import torch.nn.functional as F
 from torch_geometric.data import Data
 import numpy as np
 import os
-from gnn_model import GraphSAGE
+from .gnn_model import GraphSAGE
 from tqdm import tqdm
 
 def get_optimal_device():
