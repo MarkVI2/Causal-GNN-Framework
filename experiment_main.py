@@ -529,6 +529,10 @@ def run_reddit_prediction_experiment(num_trials=30, m_values=[3, 5, 10]):
                 # Structure vs Attribute
                 struct_res = explainer.compare_structure_vs_attributes(data_sub, newcomer_sub_idx)
                 
+                # Calculate Fidelity- (max ACE = max drop when removing most important edge)
+                ace_scores = homophily_res.get('ace_scores', {})
+                fidelity_minus = max(ace_scores.values()) if ace_scores else 0.0
+                
                 # Store results
                 causal_results.append({
                     'm': m,
@@ -536,6 +540,7 @@ def run_reddit_prediction_experiment(num_trials=30, m_values=[3, 5, 10]):
                     'true_label': true_label,
                     'pred_class': homophily_res.get('predicted_class'),
                     'confidence': homophily_res.get('original_confidence'),
+                    'fidelity_minus': fidelity_minus,  # Key metric: model fragility
                     'driven_by_homophily': homophily_res.get('driven_by_homophily'),
                     'ace_structure': struct_res.get('ace_structure'),
                     'ace_attributes': struct_res.get('ace_attributes'),
@@ -583,10 +588,11 @@ def run_reddit_prediction_experiment(num_trials=30, m_values=[3, 5, 10]):
         for m_val in m_values:
             m_data = causal_df[causal_df['m'] == m_val]
             if len(m_data) > 0:
+                avg_fidelity = m_data['fidelity_minus'].mean()
                 struct_dom = (m_data['dominant_signal'] == 'Structure').mean() * 100
                 attr_dom = (m_data['dominant_signal'] == 'Attributes').mean() * 100
                 homophily_rate = m_data['driven_by_homophily'].mean() * 100
-                print(f"  m={m_val}: Structure-dominant: {struct_dom:.1f}%, Attribute-dominant: {attr_dom:.1f}%, Homophily-driven: {homophily_rate:.1f}%")
+                print(f"  m={m_val}: Fidelity-={avg_fidelity:.3f}, Structure-dominant: {struct_dom:.1f}%, Attr-dominant: {attr_dom:.1f}%, Homophily: {homophily_rate:.1f}%")
     
     # Plot
     fig, ax = plt.subplots()
