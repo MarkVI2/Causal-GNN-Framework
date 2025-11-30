@@ -14,6 +14,7 @@ venv/
 # Data/Results (uncomment to ignore generated data/results)
 # data/
 # results/
+data/Reddit
 
 # OS/Editor
 .DS_Store
