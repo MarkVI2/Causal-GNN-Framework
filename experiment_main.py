@@ -409,21 +409,46 @@ def run_perturbation_experiment(num_trials: int = 200, dataset_name: str = "synt
     return df
 
 
-def run_reddit_prediction_experiment(num_trials=100, m_values=[3, 5, 10]):
-    """Runs the prediction experiment on Reddit data."""
+def run_reddit_prediction_experiment(num_trials=30, m_values=[3, 5, 10]):
+    """Runs the prediction experiment on Reddit data WITH causal analysis.
+    
+    Memory-optimized version that:
+    - Uses get_local_context_lite() (no NetworkX)
+    - Limits subgraph sizes to 200 nodes
+    - Processes causal analysis in small chunks
+    - Aggressively cleans up memory after each trial
+    
+    Args:
+        num_trials: Number of trials per m value. Default 30 for memory safety.
+        m_values: List of edge counts to test.
+    """
+    import gc
+    
     print("Initializing Reddit Adapter...")
     adapter = RedditAdapter()
-    train_loader = adapter.get_train_loader(batch_size=1024)
+    
+    # Use smaller batch size for memory efficiency
+    train_loader = adapter.get_train_loader(batch_size=256, num_neighbors=[10, 5])
+    num_batches = getattr(adapter, 'num_train_batches', None)
     
     # Train Model
     DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu')
     in_channels = adapter.dataset.num_features
-    hidden_channels = 64
+    hidden_channels = 32  # Reduced for memory
     out_channels = adapter.dataset.num_classes
     
+    print(f"\nModel config: in={in_channels}, hidden={hidden_channels}, out={out_channels}")
+    print(f"Device: {DEVICE}")
+    
     model = GraphSAGE(in_channels, hidden_channels, out_channels).to(DEVICE)
-    model = train_reddit_model(model, train_loader, epochs=5)
+    model = train_reddit_model(model, train_loader, epochs=3, num_batches=num_batches)
     model.eval()
+    
+    # Free training loader memory
+    del train_loader
+    gc.collect()
+    if DEVICE.type == 'cuda':
+        torch.cuda.empty_cache()
     
     # Compute Global Stats
     print("Computing global stats...")
@@ -451,78 +476,119 @@ def run_reddit_prediction_experiment(num_trials=100, m_values=[3, 5, 10]):
         print(f"\nEvaluating for m={m} edges...")
         preds = {k: [] for k in results.keys()}
         trues = []
+        causal_results = []  # Store causal analysis results
         
         for trial in tqdm(range(num_trials)):
             try:
                 newcomer_idx, attr, sampled_edges, true_label, _ = adapter.sample_reddit_newcomer(m_edges=m, split='test')
-                G_sub, newcomer_sub_idx, sub_to_orig, attributes_sub, labels_sub = adapter.get_local_context(
-                    newcomer_idx, sampled_edges, hops=2
+                
+                # Use LITE version - avoids NetworkX, much more memory efficient
+                data_sub, newcomer_sub_idx, neighbors_sub = adapter.get_local_context_lite(
+                    newcomer_idx, sampled_edges, hops=2, max_nodes=200  # Strict limit
                 )
                 
-                # Heuristics
+                # Move to device
+                data_sub = data_sub.to(DEVICE)
+                
+                # Heuristics (simplified for lite version)
                 preds["prior"].append(np.argmax(predict_prior(cluster_sizes)))
                 preds["attr_centroid"].append(np.argmax(predict_attribute_centroid(attr, centroids)))
                 
-                attributes_for_knn = attributes_sub.copy()
-                if newcomer_sub_idx in attributes_for_knn:
-                    del attributes_for_knn[newcomer_sub_idx]
-                preds["knn_attr"].append(np.argmax(predict_knn_attribute(attr, attributes_for_knn, labels_sub, k=5)))
+                # k-NN on subgraph attributes (excluding newcomer)
+                x_sub_np = data_sub.x.cpu().numpy()
+                y_sub_np = data_sub.y.cpu().numpy()
+                attributes_for_knn = {i: x_sub_np[i] for i in range(data_sub.num_nodes) if i != newcomer_sub_idx}
+                labels_for_knn = {i: y_sub_np[i] for i in range(data_sub.num_nodes) if i != newcomer_sub_idx}
+                preds["knn_attr"].append(np.argmax(predict_knn_attribute(attr, attributes_for_knn, labels_for_knn, k=5)))
                 
-                neighbors_sub = list(G_sub.neighbors(newcomer_sub_idx))
-                probs_neighbor = predict_neighbor_majority(neighbors_sub, labels_sub, num_clusters=out_channels)
+                # Neighbor majority using the lite neighbors list
+                labels_sub_dict = {i: y_sub_np[i] for i in range(data_sub.num_nodes)}
+                probs_neighbor = predict_neighbor_majority(neighbors_sub, labels_sub_dict, num_clusters=out_channels)
                 preds["neighbors"].append(np.argmax(probs_neighbor))
                 
                 probs_attr = predict_attribute_centroid(attr, centroids)
                 probs_hybrid = (probs_attr + probs_neighbor) / 2
                 preds["hybrid"].append(np.argmax(probs_hybrid))
                 
-                # GNN
-                data_sub = from_networkx(G_sub)
-                num_nodes_sub = G_sub.number_of_nodes()
-                x_list = [attributes_sub[i] for i in range(num_nodes_sub)]
-                data_sub.x = torch.tensor(np.array(x_list), dtype=torch.float).to(DEVICE)
-                data_sub.edge_index = data_sub.edge_index.to(DEVICE)
-                
+                # GNN prediction (data_sub already has x, edge_index, y)
                 with torch.no_grad():
                     out = model(data_sub.x, data_sub.edge_index)
                     pred_gnn = out[newcomer_sub_idx].argmax().item()
                 preds["gnn"].append(pred_gnn)
                 
-                # Causal Analysis (Integrated)
-                # We run this for every trial to get the full picture
-                # Re-using the same subgraph and model
+                # Causal Analysis - ALWAYS RUN (core of experiment)
                 explainer = CausalGraphExplainer(model, device=DEVICE)
                 
-                # Prepare data for explainer (needs y)
-                y_list = [labels_sub[i] for i in range(num_nodes_sub)]
-                data_sub.y = torch.tensor(y_list, dtype=torch.long).to(DEVICE)
-                
-                # Homophily
-                homophily_res = explainer.explain_homophily(data_sub, newcomer_sub_idx)
+                # Homophily analysis with memory-efficient settings
+                homophily_res = explainer.explain_homophily(
+                    data_sub, newcomer_sub_idx, 
+                    max_neighbors=15,  # Limit neighbors analyzed
+                    chunk_size=4       # Small chunks for memory
+                )
                 
                 # Structure vs Attribute
                 struct_res = explainer.compare_structure_vs_attributes(data_sub, newcomer_sub_idx)
                 
-                # We can store these causal results if needed, or just print/log them
-                # For now, let's just ensure it runs as requested.
-                # If we want to save them, we'd need a separate results structure.
+                # Store results
+                causal_results.append({
+                    'm': m,
+                    'trial': trial,
+                    'true_label': true_label,
+                    'pred_class': homophily_res.get('predicted_class'),
+                    'confidence': homophily_res.get('original_confidence'),
+                    'driven_by_homophily': homophily_res.get('driven_by_homophily'),
+                    'ace_structure': struct_res.get('ace_structure'),
+                    'ace_attributes': struct_res.get('ace_attributes'),
+                    'dominant_signal': struct_res.get('dominant_signal')
+                })
+                
+                del explainer, homophily_res, struct_res
+                
+                # Memory cleanup after each trial
+                del data_sub, out
+                if DEVICE.type == 'cuda':
+                    torch.cuda.empty_cache()
+                gc.collect()
                 
                 trues.append(true_label)
                 
             except Exception as e:
-                print(f"Trial failed: {e}")
+                print(f"Trial {trial} failed: {e}")
+                gc.collect()  # Clean up even on failure
                 continue
                 
         for method in results.keys():
-            results[method][m] = evaluate(preds[method], trues)
+            if preds[method] and trues:
+                results[method][m] = evaluate(preds[method], trues)
+            else:
+                results[method][m] = 0.0
             
-        print(f"[Reddit m={m}] GNN Acc: {results['gnn'][m]:.3f}")
+        print(f"[Reddit m={m}] GNN Acc: {results['gnn'].get(m, 0):.3f}, Trials completed: {len(trues)}")
         
-    # Save and Plot
+    # Save Prediction Results
     df = results_to_dataframe(results)
     csv_path = RESULTS_DIR / "prediction_accuracy_reddit.csv"
     df.to_csv(csv_path, index=False)
+    print(f"Saved prediction results to {csv_path}")
     
+    # Save Causal Analysis Results
+    if causal_results:
+        causal_df = pd.DataFrame(causal_results)
+        causal_csv_path = RESULTS_DIR / "causal_analysis_reddit.csv"
+        causal_df.to_csv(causal_csv_path, index=False)
+        print(f"Saved causal analysis results to {causal_csv_path}")
+        
+        # Print summary
+        print("\n=== Causal Analysis Summary ===")
+        for m_val in m_values:
+            m_data = causal_df[causal_df['m'] == m_val]
+            if len(m_data) > 0:
+                struct_dom = (m_data['dominant_signal'] == 'Structure').mean() * 100
+                attr_dom = (m_data['dominant_signal'] == 'Attributes').mean() * 100
+                homophily_rate = m_data['driven_by_homophily'].mean() * 100
+                print(f"  m={m_val}: Structure-dominant: {struct_dom:.1f}%, Attribute-dominant: {attr_dom:.1f}%, Homophily-driven: {homophily_rate:.1f}%")
+    
+    # Plot
     fig, ax = plt.subplots()
     for method in results.keys():
         ms = sorted(results[method].keys())
@@ -533,8 +599,9 @@ def run_reddit_prediction_experiment(num_trials=100, m_values=[3, 5, 10]):
     ax.set_title("Reddit Prediction Accuracy")
     ax.legend(); ax.grid(True)
     plt.savefig(FIGURES_DIR / "prediction_accuracy_reddit.png", dpi=300)
+    plt.close()
     
-    return results
+    return results, causal_results
 
 
 def run_causal_analysis(num_trials=50, dataset_path=None, dataset_type='synthetic'):
@@ -833,16 +900,20 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="Run experiments")
-    parser.add_argument("--dataset", type=str, default="", help="Optional dataset subdir under data/ (e.g. sbm_baseline)")
+    parser.add_argument("--dataset", type=str, default="", help="Optional dataset subdir under data/ (e.g. sbm_baseline, reddit)")
     parser.add_argument("--trials", type=int, default=200, help="Trials per m value")
     args = parser.parse_args()
 
     if args.dataset.lower() == 'reddit':
-        print("=== Running Reddit Prediction Experiment ===")
-        run_reddit_prediction_experiment(num_trials=args.trials)
-        
-        print("\n=== Running Reddit Causal Analysis ===")
-        run_causal_analysis(num_trials=args.trials, dataset_type='reddit')
+        # Use reduced trials for Reddit (memory intensive)
+        reddit_trials = min(args.trials, 30)  # Cap at 30 for memory
+        print(f"=== Running Reddit Experiment with Causal Analysis ({reddit_trials} trials) ===")
+        print("Note: Using memory-optimized settings")
+        print("      - Subgraph limit: 200 nodes")
+        print("      - Max neighbors for causal: 15")
+        print("      - Chunk size: 4")
+        print("      - Hidden channels: 32")
+        results, causal_results = run_reddit_prediction_experiment(num_trials=reddit_trials)
         
         print("\n(Skipping Perturbation Experiment for Reddit due to graph size constraints)")
         

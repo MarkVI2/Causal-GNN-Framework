@@ -9,8 +9,19 @@ import networkx as nx
 import os
 import shutil
 from pathlib import Path
+import gc
 
 class RedditAdapter:
+    """
+    Adapter for loading and processing the Reddit dataset for cold-start experiments.
+    
+    Memory Optimization Notes:
+    - Uses NeighborLoader for mini-batch training (avoids loading full graph)
+    - Limits subgraph sizes with max_nodes parameter
+    - Provides get_local_context_lite() as NetworkX-free alternative
+    - Aggressive garbage collection after large operations
+    """
+    
     def __init__(self, root='data/Reddit'):
         print("Loading Reddit dataset... (this may take a while)")
         
@@ -40,15 +51,24 @@ class RedditAdapter:
         self.num_classes = self.dataset.num_classes
         print("Reddit dataset loaded.")
         
-    def get_train_loader(self, batch_size=1024, num_neighbors=[25, 10]):
-        """Returns a NeighborLoader for training on the train mask."""
+    def get_train_loader(self, batch_size=1024, num_neighbors=[15, 10]):
+        """Returns a NeighborLoader for training on the train mask.
+        
+        Args:
+            batch_size: Number of target nodes per batch. Reduced default for memory.
+            num_neighbors: Neighbors to sample at each hop. Reduced for memory efficiency.
+        """
+        # Calculate total number of batches for progress bar
+        num_train_nodes = self.data.train_mask.sum().item()
+        self.num_train_batches = (num_train_nodes + batch_size - 1) // batch_size
+        
         return NeighborLoader(
             self.data,
             num_neighbors=num_neighbors,
             batch_size=batch_size,
             input_nodes=self.data.train_mask,
             shuffle=True,
-            num_workers=0
+            num_workers=0  # Keep at 0 to avoid memory duplication
         )
 
     def sample_reddit_newcomer(self, m_edges, split='test'):
@@ -95,7 +115,7 @@ class RedditAdapter:
         
         return newcomer_idx, attr, sampled_edges, true_label, true_neighbors
 
-    def get_local_context(self, newcomer_idx, sampled_edges, hops=2):
+    def get_local_context(self, newcomer_idx, sampled_edges, hops=2, max_nodes=500):
         """
         Extracts a k-hop subgraph around the newcomer, but enforces the 'Cold Start' constraint
         by only including the 'sampled_edges' for the newcomer.
@@ -104,6 +124,7 @@ class RedditAdapter:
             newcomer_idx (int): The ID of the newcomer.
             sampled_edges (list): The list of allowed neighbors for the newcomer.
             hops (int): Number of hops for the subgraph.
+            max_nodes (int): Maximum number of nodes in subgraph (memory optimization).
             
         Returns:
             G_sub (networkx.Graph): The local subgraph (NetworkX format).
@@ -112,15 +133,8 @@ class RedditAdapter:
             attributes_sub (dict): Attributes for nodes in the subgraph.
             labels_sub (dict): Labels for nodes in the subgraph.
         """
-        # 1. Identify the nodes involved in the k-hop neighborhood of the newcomer
-        # We start with the newcomer and its *sampled* neighbors (not all true neighbors)
-        # But k_hop_subgraph works on the full edge_index. 
-        # If we use the full edge_index, we get the full neighborhood (cheating).
-        # So we should probably find neighbors of the sampled_edges recursively?
-        # OR: Use k_hop_subgraph on the full graph, then filter edges in the result.
-        
-        # Let's use k_hop_subgraph on the full graph to get the "potential" context,
-        # then we will construct the NetworkX graph and remove the forbidden edges.
+        # Use k_hop_subgraph on the full graph to get the "potential" context,
+        # then filter edges and limit size for memory efficiency.
         
         subset, edge_index, mapping, edge_mask = k_hop_subgraph(
             node_idx=newcomer_idx, 
@@ -129,9 +143,40 @@ class RedditAdapter:
             relabel_nodes=True
         )
         
-        # subset: original node IDs in the subgraph
-        # edge_index: edges between these nodes (remapped to 0..len(subset)-1)
-        # mapping: index of newcomer_idx in subset
+        # Memory optimization: limit subgraph size
+        if len(subset) > max_nodes:
+            # Keep newcomer and sampled neighbors, then random sample the rest
+            newcomer_sub_idx_temp = mapping.item()
+            orig_to_sub_temp = {original_id.item(): sub_id for sub_id, original_id in enumerate(subset)}
+            
+            # Must-keep nodes: newcomer + sampled edges
+            must_keep_sub = {newcomer_sub_idx_temp}
+            for n_orig in sampled_edges:
+                if n_orig in orig_to_sub_temp:
+                    must_keep_sub.add(orig_to_sub_temp[n_orig])
+            
+            # Sample remaining nodes
+            other_nodes = [i for i in range(len(subset)) if i not in must_keep_sub]
+            remaining_slots = max_nodes - len(must_keep_sub)
+            if remaining_slots > 0 and other_nodes:
+                sampled_others = random.sample(other_nodes, min(remaining_slots, len(other_nodes)))
+                keep_nodes = sorted(list(must_keep_sub) + sampled_others)
+            else:
+                keep_nodes = sorted(list(must_keep_sub))
+            
+            # Re-extract with limited nodes
+            subset = subset[keep_nodes]
+            # Rebuild edge_index for kept nodes
+            old_to_new = {old: new for new, old in enumerate(keep_nodes)}
+            keep_set = set(keep_nodes)
+            new_src, new_dst = [], []
+            for i in range(edge_index.size(1)):
+                s, d = edge_index[0, i].item(), edge_index[1, i].item()
+                if s in keep_set and d in keep_set:
+                    new_src.append(old_to_new[s])
+                    new_dst.append(old_to_new[d])
+            edge_index = torch.tensor([new_src, new_dst], dtype=torch.long)
+            mapping = torch.tensor([old_to_new[newcomer_sub_idx_temp]])
         
         newcomer_sub_idx = mapping.item()
         
@@ -177,4 +222,95 @@ class RedditAdapter:
         # Also return mapping to original IDs if needed
         sub_to_orig = {sub_id: orig_id.item() for sub_id, orig_id in enumerate(subset)}
         
+        # Memory cleanup
+        del x_sub, y_sub
+        gc.collect()
+        
         return G_sub, newcomer_sub_idx, sub_to_orig, attributes_sub, labels_sub
+
+    def get_local_context_lite(self, newcomer_idx, sampled_edges, hops=2, max_nodes=300):
+        """
+        Memory-efficient alternative to get_local_context that returns PyG Data directly.
+        Avoids NetworkX conversion which is very memory-heavy.
+        
+        Args:
+            newcomer_idx (int): The ID of the newcomer.
+            sampled_edges (list): The list of allowed neighbors for the newcomer.
+            hops (int): Number of hops for the subgraph.
+            max_nodes (int): Maximum nodes in subgraph.
+            
+        Returns:
+            data_sub (Data): PyG Data object for the subgraph.
+            newcomer_sub_idx (int): The ID of the newcomer in the subgraph.
+            neighbors_sub (list): List of neighbor indices in the subgraph.
+        """
+        subset, edge_index, mapping, _ = k_hop_subgraph(
+            node_idx=newcomer_idx, 
+            num_hops=hops, 
+            edge_index=self.data.edge_index,
+            relabel_nodes=True
+        )
+        
+        newcomer_sub_idx = mapping.item()
+        orig_to_sub = {original_id.item(): sub_id for sub_id, original_id in enumerate(subset)}
+        
+        # Memory optimization: limit subgraph size
+        if len(subset) > max_nodes:
+            must_keep_sub = {newcomer_sub_idx}
+            for n_orig in sampled_edges:
+                if n_orig in orig_to_sub:
+                    must_keep_sub.add(orig_to_sub[n_orig])
+            
+            other_nodes = [i for i in range(len(subset)) if i not in must_keep_sub]
+            remaining_slots = max_nodes - len(must_keep_sub)
+            if remaining_slots > 0 and other_nodes:
+                sampled_others = random.sample(other_nodes, min(remaining_slots, len(other_nodes)))
+                keep_nodes = sorted(list(must_keep_sub) + sampled_others)
+            else:
+                keep_nodes = sorted(list(must_keep_sub))
+            
+            old_to_new = {old: new for new, old in enumerate(keep_nodes)}
+            subset = subset[keep_nodes]
+            
+            keep_set = set(keep_nodes)
+            new_src, new_dst = [], []
+            for i in range(edge_index.size(1)):
+                s, d = edge_index[0, i].item(), edge_index[1, i].item()
+                if s in keep_set and d in keep_set:
+                    new_src.append(old_to_new[s])
+                    new_dst.append(old_to_new[d])
+            edge_index = torch.tensor([new_src, new_dst], dtype=torch.long)
+            newcomer_sub_idx = old_to_new[newcomer_sub_idx]
+            orig_to_sub = {original_id.item(): sub_id for sub_id, original_id in enumerate(subset)}
+        
+        # Enforce cold-start: remove disallowed edges from newcomer
+        allowed_neighbors_sub = set()
+        for n_orig in sampled_edges:
+            if n_orig in orig_to_sub:
+                allowed_neighbors_sub.add(orig_to_sub[n_orig])
+        
+        # Filter edge_index to remove disallowed newcomer edges
+        keep_mask = torch.ones(edge_index.size(1), dtype=torch.bool)
+        for i in range(edge_index.size(1)):
+            s, d = edge_index[0, i].item(), edge_index[1, i].item()
+            if s == newcomer_sub_idx and d not in allowed_neighbors_sub:
+                keep_mask[i] = False
+            elif d == newcomer_sub_idx and s not in allowed_neighbors_sub:
+                keep_mask[i] = False
+        
+        edge_index = edge_index[:, keep_mask]
+        
+        # Build PyG Data
+        x_sub = self.data.x[subset]
+        y_sub = self.data.y[subset]
+        
+        data_sub = Data(
+            x=x_sub,
+            y=y_sub,
+            edge_index=edge_index,
+            num_nodes=len(subset)
+        )
+        
+        neighbors_sub = list(allowed_neighbors_sub)
+        
+        return data_sub, newcomer_sub_idx, neighbors_sub
