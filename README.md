@@ -50,6 +50,7 @@ pip install -r requirements.txt
    python -m venv venv
    source venv/bin/activate
    pip install -r requirements.txt
+   pip install pyg-lib -f https://data.pyg.org/whl/torch-2.6.0+cu124.html
    ```
 
 2. Generate datasets:
@@ -63,6 +64,7 @@ pip install -r requirements.txt
    ```bash
    python experiment_main.py --dataset sbm_baseline --trials 120
    python experiment_main.py --dataset org_onboarding --trials 120
+   python experiment_main.py --dataset reddit --trials 120
    ```
 
 4. Compile the report:
@@ -72,35 +74,6 @@ pip install -r requirements.txt
    ```
 
 ---
-
-## Causal Analysis (Newcomer Cold-Start)
-
-This project includes a specialized pipeline to analyze the **Causal
-Mechanisms** of the Cold-Start problem.
-
-### 1. Run the Causal Experiment
-
-This script trains a GraphSAGE model and runs a "Hard Cold-Start" simulation
-(masking newcomer attributes) to force the model to rely on topology. It
-performs Monte Carlo trials to calculate Average Causal Effect (ACE) for edges.
-
-```bash
-# Run 50 trials (default)
-python run_causal_experiment.py
-
-# Run custom number of trials
-python run_causal_experiment.py --trials 100
-```
-
-### 2. Generate Plots and Report
-
-This script analyzes the results, calculates research metrics (Accuracy, F1,
-Fidelity), generates publication-ready plots, and writes an automated
-interpretation report.
-
-```bash
-python generate_paper_plots_and_diagrams.py
-```
 
 **Outputs:**
 
