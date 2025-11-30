@@ -499,7 +499,7 @@ def run_reddit_prediction_experiment(num_trials=30, m_values=[3, 5, 10]):
                 y_sub_np = data_sub.y.cpu().numpy()
                 attributes_for_knn = {i: x_sub_np[i] for i in range(data_sub.num_nodes) if i != newcomer_sub_idx}
                 labels_for_knn = {i: y_sub_np[i] for i in range(data_sub.num_nodes) if i != newcomer_sub_idx}
-                preds["knn_attr"].append(np.argmax(predict_knn_attribute(attr, attributes_for_knn, labels_for_knn, k=5)))
+                preds["knn_attr"].append(np.argmax(predict_knn_attribute(attr, attributes_for_knn, labels_for_knn, k=5, num_clusters=out_channels)))
                 
                 # Neighbor majority using the lite neighbors list
                 labels_sub_dict = {i: y_sub_np[i] for i in range(data_sub.num_nodes)}
