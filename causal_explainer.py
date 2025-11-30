@@ -551,6 +551,84 @@ class CausalGraphExplainer:
             'dominant_signal': dominant
         }
         
+    def compute_fidelity(self, data, target_node_idx, top_k=3):
+        """
+        Compute Fidelity- and Fidelity+ metrics for explanation faithfulness.
+        
+        Fidelity- (Fid_-): Drop in confidence when top-k causal edges are REMOVED.
+        Fidelity+ (Fid_+): Confidence when ONLY top-k causal edges are KEPT.
+        
+        Args:
+            data (Data): The graph data.
+            target_node_idx (int): The newcomer node index.
+            top_k (int): Number of top causal edges to consider.
+            
+        Returns:
+            dict: Dictionary containing 'fidelity_minus', 'fidelity_plus', 
+                  'original_confidence', 'top_k_edges', and 'predicted_class'.
+        """
+        # 1. Get original prediction and ACE scores
+        homophily_results = self.explain_homophily(data, target_node_idx)
+        ace_scores = homophily_results['ace_scores']
+        pred_class = homophily_results['predicted_class']
+        conf_orig = homophily_results['original_confidence']
+        
+        if not ace_scores:
+            return {
+                'fidelity_minus': 0.0,
+                'fidelity_plus': conf_orig,
+                'original_confidence': conf_orig,
+                'top_k_edges': [],
+                'predicted_class': pred_class,
+                'status': 'No edges to analyze'
+            }
+        
+        # 2. Sort edges by ACE and get top-k
+        sorted_edges = sorted(ace_scores.items(), key=lambda x: -x[1])
+        top_k_neighbors = [n for n, _ in sorted_edges[:top_k]]
+        top_k_edges = [(target_node_idx, n) for n in top_k_neighbors]
+        
+        # 3. Compute Fidelity- (remove top-k edges)
+        edges_to_remove_minus = top_k_edges
+        perturbations = [{'edges_to_remove': edges_to_remove_minus}]
+        
+        # 4. Compute Fidelity+ (keep ONLY top-k edges, remove all others)
+        edge_index = data.edge_index
+        all_neighbors = edge_index[1][edge_index[0] == target_node_idx].tolist()
+        all_neighbors = list(set(all_neighbors))
+        
+        # Edges to remove for Fid+: all edges EXCEPT top-k
+        edges_to_remove_plus = [(target_node_idx, n) for n in all_neighbors if n not in top_k_neighbors]
+        if edges_to_remove_plus:
+            perturbations.append({'edges_to_remove': edges_to_remove_plus})
+        
+        # 5. Batch inference
+        batch, batched_indices = self._create_perturbed_batch(data, perturbations, target_node_idx)
+        all_probs = self._get_prediction(batch)
+        target_probs = all_probs[batched_indices]
+        
+        # 6. Calculate metrics
+        prob_minus = target_probs[0]  # After removing top-k
+        conf_minus = prob_minus[pred_class].item()
+        fidelity_minus = conf_orig - conf_minus
+        
+        if len(perturbations) > 1:
+            prob_plus = target_probs[1]  # After keeping only top-k
+            fidelity_plus = prob_plus[pred_class].item()
+        else:
+            # All edges are in top-k, so Fid+ = original confidence
+            fidelity_plus = conf_orig
+        
+        return {
+            'fidelity_minus': fidelity_minus,
+            'fidelity_plus': fidelity_plus,
+            'original_confidence': conf_orig,
+            'top_k_edges': top_k_edges,
+            'predicted_class': pred_class,
+            'confidence_after_removal': conf_minus,
+            'num_edges_analyzed': len(all_neighbors)
+        }
+        
     def check_model_stability(self, data, target_node_idx, num_samples=5):
         """
         Sanity check: Ensure model is not outputting static predictions (Model Collapse).
