@@ -35,3 +35,4 @@ dist/
 *.toc
 *.log
 *.pdf
+/data/Reddit
