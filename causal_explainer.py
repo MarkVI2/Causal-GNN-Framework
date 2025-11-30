@@ -5,6 +5,7 @@ from torch_geometric.utils import degree, to_undirected
 import numpy as np
 import copy
 import warnings
+import gc
 
 class CausalGraphExplainer:
     """
@@ -13,6 +14,11 @@ class CausalGraphExplainer:
     This class implements causal attribution methods based on "Neural Network Attributions: A Causal Perspective".
     It performs topological interventions (edge removals, attribute perturbations) to calculate 
     Average Causal Effect (ACE) scores.
+    
+    Memory Optimization Notes:
+    - Uses edge masking instead of graph cloning where possible
+    - Supports chunked processing for large neighbor sets
+    - Clears intermediate tensors aggressively
     
     Attributes:
         model (torch.nn.Module): The trained GNN model.
@@ -41,6 +47,37 @@ class CausalGraphExplainer:
             
         self.model.to(self.device)
         self.model.eval()
+    
+    def _compute_ace_single_edge_efficient(self, data, target_node_idx, edge_to_remove, pred_class, conf_orig):
+        """
+        Compute ACE for removing a single edge WITHOUT cloning the entire graph.
+        Uses in-place edge masking which is more memory efficient.
+        
+        Args:
+            data: Original graph data
+            target_node_idx: Target node index
+            edge_to_remove: Tuple (u, v) of edge to remove
+            pred_class: Originally predicted class
+            conf_orig: Original confidence
+            
+        Returns:
+            float: ACE score for this edge
+        """
+        u, v = edge_to_remove
+        edge_index = data.edge_index
+        
+        # Create mask for edges to keep (all except u-v and v-u)
+        mask = ~(((edge_index[0] == u) & (edge_index[1] == v)) | 
+                 ((edge_index[0] == v) & (edge_index[1] == u)))
+        
+        perturbed_edge_index = edge_index[:, mask]
+        
+        with torch.no_grad():
+            out = self.model(data.x.to(self.device), perturbed_edge_index.to(self.device))
+            probs = torch.exp(out)
+            conf_perturbed = probs[target_node_idx, pred_class].item()
+        
+        return conf_orig - conf_perturbed
         
     def _get_prediction(self, batch):
         """
@@ -72,91 +109,105 @@ class CausalGraphExplainer:
         
         return probs
 
-    def _create_perturbed_batch(self, original_data, perturbations, target_node_idx):
+    def _create_perturbed_batch(self, original_data, perturbations, target_node_idx, max_batch_size=8):
         """
-        Creates a batch of perturbed graphs.
+        Creates a batch of perturbed graphs with MEMORY OPTIMIZATION.
+        
+        Instead of cloning entire graphs, we use a shared node feature tensor
+        and only create new edge_index tensors (which are much smaller).
         
         Args:
             original_data (Data): The original graph data.
             perturbations (list of dict): List of perturbations to apply. 
-                                          Each dict can have 'edges_to_remove' (list of tuples) 
-                                          and/or 'attr_perturbation' (dict with 'node_idx' and 'value').
             target_node_idx (int): The index of the target node in the original data.
+            max_batch_size (int): Maximum graphs per batch to limit memory.
             
         Returns:
             Batch: A PyG Batch object containing all perturbed graphs.
             list[int]: List of target node indices in the batched graph.
         """
         data_list = []
-        target_indices = []
-        
-        # We need to be careful with deepcopying the whole graph if it's large.
-        # But for "newcomer" scenarios, usually the graph is manageable or we work with subgraphs.
-        # Assuming we can deepcopy.
         
         for pert in perturbations:
-            # Shallow copy structure, deep copy tensors if we modify them
-            # Actually, PyG Data objects are mutable. We should clone.
-            data = original_data.clone()
-            
-            if 'edges_to_remove' in pert:
-                edges_to_remove = pert['edges_to_remove'] # List of (u, v)
+            # OPTIMIZATION: Only clone edge_index, share x tensor when possible
+            if 'attr_perturbation' not in pert:
+                # No attribute change - create minimal Data with shared x reference
+                new_edge_index = original_data.edge_index
                 
-                # Remove edges. edge_index is (2, E)
-                # We need to remove both (u, v) and (v, u) if undirected
-                mask = torch.ones(data.edge_index.size(1), dtype=torch.bool, device=data.edge_index.device)
-                
-                for u, v in edges_to_remove:
-                    # Find indices of edges (u, v) and (v, u)
-                    # Note: edge_index contains global node indices
+                if 'edges_to_remove' in pert:
+                    edges_to_remove = pert['edges_to_remove']
+                    mask = torch.ones(original_data.edge_index.size(1), dtype=torch.bool)
                     
-                    # (u, v)
-                    idx_1 = (data.edge_index[0] == u) & (data.edge_index[1] == v)
-                    # (v, u)
-                    idx_2 = (data.edge_index[0] == v) & (data.edge_index[1] == u)
+                    for u, v in edges_to_remove:
+                        idx_1 = (original_data.edge_index[0] == u) & (original_data.edge_index[1] == v)
+                        idx_2 = (original_data.edge_index[0] == v) & (original_data.edge_index[1] == u)
+                        mask = mask & (~idx_1) & (~idx_2)
                     
-                    mask = mask & (~idx_1) & (~idx_2)
+                    new_edge_index = original_data.edge_index[:, mask]
                 
-                data.edge_index = data.edge_index[:, mask]
-                
-            if 'attr_perturbation' in pert:
-                # pert['attr_perturbation'] = {'node_idx': int, 'value': tensor}
+                # Create Data with SHARED x (no clone)
+                data = Data(
+                    x=original_data.x,  # Shared reference - no memory copy!
+                    edge_index=new_edge_index,
+                    num_nodes=original_data.num_nodes
+                )
+            else:
+                # Must clone x for attribute perturbation
+                data = Data(
+                    x=original_data.x.clone(),
+                    edge_index=original_data.edge_index.clone(),
+                    num_nodes=original_data.num_nodes
+                )
                 ap = pert['attr_perturbation']
-                # Clone x to avoid modifying original
-                data.x = data.x.clone()
                 data.x[ap['node_idx']] = ap['value']
+                
+                if 'edges_to_remove' in pert:
+                    edges_to_remove = pert['edges_to_remove']
+                    mask = torch.ones(data.edge_index.size(1), dtype=torch.bool)
+                    for u, v in edges_to_remove:
+                        idx_1 = (data.edge_index[0] == u) & (data.edge_index[1] == v)
+                        idx_2 = (data.edge_index[0] == v) & (data.edge_index[1] == u)
+                        mask = mask & (~idx_1) & (~idx_2)
+                    data.edge_index = data.edge_index[:, mask]
             
             data_list.append(data)
-            
+        
         # Create batch
         batch = Batch.from_data_list(data_list)
         
-        # Calculate new target indices in the batch
-        # In a Batch, nodes are concatenated. 
-        # If original graph has N nodes, the target in i-th graph (0-indexed) is at:
-        # i * N + target_node_idx (assuming all graphs have same number of nodes)
-        # BUT, if we removed nodes, N changes. Here we only removed edges/changed attrs.
-        # So N is constant.
         num_nodes = original_data.num_nodes
         batched_target_indices = [i * num_nodes + target_node_idx for i in range(len(data_list))]
         
+        # Clean up intermediate list
+        del data_list
+        
         return batch, batched_target_indices
 
-    def explain_homophily(self, data, target_node_idx):
+    def explain_homophily(self, data, target_node_idx, max_neighbors=20, chunk_size=8):
         """
         Calculate ACE for each neighbor to identify Homophily.
+        
+        MEMORY OPTIMIZATIONS:
+        - Limits analysis to top max_neighbors by degree (most likely influential)
+        - Processes in chunks to avoid OOM
+        - Uses efficient single-edge ACE when chunk_size=1
         
         Args:
             data (Data): The graph data containing the newcomer.
             target_node_idx (int): The index of the newcomer node.
+            max_neighbors (int): Max neighbors to analyze (sorted by degree).
+            chunk_size (int): Process this many perturbations at once.
             
         Returns:
             dict: Results containing 'edge_ace', 'hub_analysis', and 'dominant_factor'.
         """
         # 1. Get original prediction
         self.model.eval()
+        data_x = data.x.to(self.device)
+        data_edge_index = data.edge_index.to(self.device)
+        
         with torch.no_grad():
-            out_orig = self.model(data.x.to(self.device), data.edge_index.to(self.device))
+            out_orig = self.model(data_x, data_edge_index)
             probs_orig = torch.exp(out_orig)
             target_prob_orig = probs_orig[target_node_idx]
             pred_class = int(target_prob_orig.argmax().item())
@@ -164,9 +215,7 @@ class CausalGraphExplainer:
 
         # 2. Identify neighbors
         edge_index = data.edge_index
-        # Find edges where source is target_node_idx
         neighbors = edge_index[1][edge_index[0] == target_node_idx].tolist()
-        # Unique neighbors
         neighbors = list(set(neighbors))
         
         if not neighbors:
@@ -180,61 +229,86 @@ class CausalGraphExplainer:
                 "most_influential_neighbor": None
             }
 
-        # 3. Prepare perturbations (remove one edge at a time)
-        perturbations = []
-        for neighbor in neighbors:
-            perturbations.append({'edges_to_remove': [(target_node_idx, neighbor)]})
-            
-        # 4. Batched Inference
-        batch, batched_indices = self._create_perturbed_batch(data, perturbations, target_node_idx)
-        
-        # Run model
-        all_probs = self._get_prediction(batch)
-        
-        # Extract predictions for target nodes
-        # all_probs is (batch_total_nodes, num_classes)
-        target_probs = all_probs[batched_indices]
-        
-        # 5. Calculate ACE
-        # ACE = Prob(original) - Prob(perturbed)
-        # We look at the drop in confidence for the originally predicted class
+        # OPTIMIZATION: Limit to top neighbors by degree (most likely to be influential)
+        if len(neighbors) > max_neighbors:
+            d = degree(data.edge_index[0], num_nodes=data.num_nodes)
+            neighbor_degrees = [(n, d[n].item()) for n in neighbors]
+            neighbor_degrees.sort(key=lambda x: -x[1])  # Sort by degree descending
+            neighbors = [n for n, _ in neighbor_degrees[:max_neighbors]]
+
+        # Calculate degrees for hub analysis
+        d = degree(data.edge_index[0], num_nodes=data.num_nodes)
+        mean_deg = d.mean().item()
+        std_deg = d.std().item() if d.std().item() > 0 else 1.0
+        hub_threshold = mean_deg + std_deg
+
         ace_scores = {}
         hub_analysis = []
-        
-        # Calculate degrees to identify hubs
-        # We use the original graph's degrees
-        d = degree(data.edge_index[0], num_nodes=data.num_nodes)
-        # Simple hub definition: degree > mean + std
-        mean_deg = d.mean().item()
-        std_deg = d.std().item()
-        hub_threshold = mean_deg + std_deg
-        
         max_ace = -1.0
         most_influential_neighbor = None
-        
-        for i, neighbor in enumerate(neighbors):
-            prob_perturbed = target_probs[i]
-            conf_perturbed = prob_perturbed[pred_class].item()
-            ace = conf_orig - conf_perturbed
-            ace_scores[neighbor] = ace
+
+        # 3. CHUNKED PROCESSING - process neighbors in small batches
+        for chunk_start in range(0, len(neighbors), chunk_size):
+            chunk_neighbors = neighbors[chunk_start:chunk_start + chunk_size]
             
-            is_hub = d[neighbor].item() > hub_threshold
-            
-            # Check for label flip
-            pred_perturbed = prob_perturbed.argmax().item()
-            label_flip = pred_perturbed != pred_class
-            
-            hub_analysis.append({
-                'neighbor': neighbor,
-                'ace': ace,
-                'is_hub': is_hub,
-                'label_flip': label_flip,
-                'degree': d[neighbor].item()
-            })
-            
-            if ace > max_ace:
-                max_ace = ace
-                most_influential_neighbor = neighbor
+            if chunk_size == 1 or len(chunk_neighbors) == 1:
+                # Use efficient single-edge method
+                for neighbor in chunk_neighbors:
+                    ace = self._compute_ace_single_edge_efficient(
+                        data, target_node_idx, (target_node_idx, neighbor), 
+                        pred_class, conf_orig
+                    )
+                    ace_scores[neighbor] = ace
+                    
+                    is_hub = d[neighbor].item() > hub_threshold
+                    
+                    # Quick label flip check
+                    edge_index_temp = data.edge_index
+                    mask = ~(((edge_index_temp[0] == target_node_idx) & (edge_index_temp[1] == neighbor)) |
+                             ((edge_index_temp[0] == neighbor) & (edge_index_temp[1] == target_node_idx)))
+                    with torch.no_grad():
+                        out_pert = self.model(data_x, edge_index_temp[:, mask].to(self.device))
+                        pred_perturbed = torch.exp(out_pert)[target_node_idx].argmax().item()
+                    label_flip = pred_perturbed != pred_class
+                    
+                    hub_analysis.append({
+                        'neighbor': neighbor, 'ace': ace, 'is_hub': is_hub,
+                        'label_flip': label_flip, 'degree': d[neighbor].item()
+                    })
+                    
+                    if ace > max_ace:
+                        max_ace = ace
+                        most_influential_neighbor = neighbor
+            else:
+                # Batched processing for this chunk
+                perturbations = [{'edges_to_remove': [(target_node_idx, n)]} for n in chunk_neighbors]
+                batch, batched_indices = self._create_perturbed_batch(data, perturbations, target_node_idx)
+                
+                all_probs = self._get_prediction(batch)
+                target_probs = all_probs[batched_indices]
+                
+                for i, neighbor in enumerate(chunk_neighbors):
+                    prob_perturbed = target_probs[i]
+                    conf_perturbed = prob_perturbed[pred_class].item()
+                    ace = conf_orig - conf_perturbed
+                    ace_scores[neighbor] = ace
+                    
+                    is_hub = d[neighbor].item() > hub_threshold
+                    pred_perturbed = prob_perturbed.argmax().item()
+                    label_flip = pred_perturbed != pred_class
+                    
+                    hub_analysis.append({
+                        'neighbor': neighbor, 'ace': ace, 'is_hub': is_hub,
+                        'label_flip': label_flip, 'degree': d[neighbor].item()
+                    })
+                    
+                    if ace > max_ace:
+                        max_ace = ace
+                        most_influential_neighbor = neighbor
+                
+                # Memory cleanup after each chunk
+                del batch, all_probs, target_probs, perturbations
+                gc.collect()
 
         # Determine if driven by homophily (high ACE from a Hub)
         driven_by_homophily = False
@@ -252,7 +326,7 @@ class CausalGraphExplainer:
             'most_influential_neighbor': most_influential_neighbor
         }
 
-    def explain_triadic_closure(self, data, target_node_idx):
+    def explain_triadic_closure(self, data, target_node_idx, max_triangles=10):
         """
         Calculate ACE for removing pairs of edges forming triangles.
         
