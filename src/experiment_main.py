@@ -329,7 +329,9 @@ def run_prediction_experiment_on_dataset(
             )
             # Ensure the newcomer is added to the graph
             G.add_node(newcomer_id, attributes=attr)
-            G.add_edges_from(edges)
+            # edges is a list of neighbor node IDs, convert to edge tuples
+            edge_tuples = [(newcomer_id, neighbor) for neighbor in edges]
+            G.add_edges_from(edge_tuples)
             
             # Check for index out-of-bounds issues
             if newcomer_id >= len(G.nodes):
