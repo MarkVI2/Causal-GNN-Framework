@@ -100,11 +100,12 @@ soccomp/
 
 ### Information Regimes
 
+
 | Regime | Description     | Information Available                |
 | ------ | --------------- | ------------------------------------ |
 | **R0** | Prior only      | No information                       |
 | **R1** | Attributes only | Node features                        |
-| **R2** | Edges only      | First $m$ observed connections       |
+| **R2** | Edges only      | First$m$ observed connections        |
 | **R3** | Hybrid          | Attributes + early edges             |
 | **R4** | Graph Learning  | Full GNN with attributes + structure |
 
@@ -126,7 +127,9 @@ The project implements a structural causal model approach:
 - **Fidelity- ($Fid_-$)**: Model fragility metric under perturbation
 - **Structure vs. Attribute Ratio ($R_{S/A}$)**: Determines prediction driver
 
-$$R_{S/A} = \frac{ACE_{struct}}{ACE_{attr} + \epsilon}$$
+$$
+R_{S/A} = \frac{ACE_{struct}}{ACE_{attr} + \epsilon}
+$$
 
 ---
 
@@ -173,22 +176,24 @@ pdflatex soccomp.tex
 
 ### Results (`results/`)
 
+
 | File                            | Description                       |
 | ------------------------------- | --------------------------------- |
 | `prediction_accuracy_*.csv`     | Accuracy by method and edge count |
-| `causal_analysis_results_*.csv` | Causal metrics per $m$ value      |
+| `causal_analysis_results_*.csv` | Causal metrics per$m$ value       |
 | `perturbation_modularity.csv`   | Modularity change statistics      |
 | `experiment_findings_*.md`      | Auto-generated research report    |
 
 ### Figures (`figures/`)
 
-| File                               | Description                      |
-| ---------------------------------- | -------------------------------- |
-| `prediction_accuracy_*.png`        | Accuracy vs. observed edges      |
+
+| File                               | Description                       |
+| ---------------------------------- | --------------------------------- |
+| `prediction_accuracy_*.png`        | Accuracy vs. observed edges       |
 | `causal_crossover_*.png`           | Attribute → Structure transition |
-| `causal_reasoner_mechanisms_*.png` | Homophily vs. Triadic Closure    |
-| `project_causal_workflow.png`      | XAI pipeline diagram             |
-| `perturbation_*.png`               | Modularity perturbation plots    |
+| `causal_reasoner_mechanisms_*.png` | Homophily vs. Triadic Closure     |
+| `project_causal_workflow.png`      | XAI pipeline diagram              |
+| `perturbation_*.png`               | Modularity perturbation plots     |
 
 ---
 
@@ -196,10 +201,8 @@ pdflatex soccomp.tex
 
 1. **Fragility at Low $m$**: At $m=3$ edges, high Fidelity- (~0.30) indicates
    the model is fragile—removing a single edge destroys the prediction.
-
 2. **Resilience at High $m$**: At $m=10$ edges, Fidelity- drops to <0.05,
    showing robust topology-based predictions.
-
 3. **Accuracy Recovery**: Prediction accuracy recovers from ~66% to >90% as edge
    count increases, validating the GraphSAGE model's ability to leverage
    structure.
@@ -209,13 +212,13 @@ pdflatex soccomp.tex
 ## Technical Features
 
 - **Device Agnostic**: Auto-detects CUDA, MPS (Apple Silicon), or CPU
-- **Memory-Optimized**: 
+- **Memory-Optimized**:
   - Subgraph sampling (200 node limit for Reddit)
   - Chunked causal analysis (4-neighbor batches)
   - Edge masking instead of graph cloning
   - Aggressive garbage collection
 - **Batched Inference**: Vectorized perturbation analysis for efficiency
-- **Scalable Training**: 
+- **Scalable Training**:
   - NeighborLoader for large graphs (Reddit: 230k nodes)
   - Batch size: 1024 (configurable)
   - Epochs: 10 for Reddit, 30 for synthetic
