@@ -64,7 +64,7 @@ class CausalGraphExplainer:
             float: ACE score for this edge
         """
         u, v = edge_to_remove
-        edge_index = data.edge_index
+        edge_index = data.edge_index.to(self.device)
         
         # Create mask for edges to keep (all except u-v and v-u)
         mask = ~(((edge_index[0] == u) & (edge_index[1] == v)) | 
@@ -73,7 +73,7 @@ class CausalGraphExplainer:
         perturbed_edge_index = edge_index[:, mask]
         
         with torch.no_grad():
-            out = self.model(data.x.to(self.device), perturbed_edge_index.to(self.device))
+            out = self.model(data.x.to(self.device), perturbed_edge_index)
             probs = torch.exp(out)
             conf_perturbed = probs[target_node_idx, pred_class].item()
         
@@ -128,34 +128,38 @@ class CausalGraphExplainer:
         """
         data_list = []
         
+        # Ensure original_data tensors are on correct device
+        original_edge_index = original_data.edge_index.to(self.device)
+        original_x = original_data.x.to(self.device)
+        
         for pert in perturbations:
             # OPTIMIZATION: Only clone edge_index, share x tensor when possible
             if 'attr_perturbation' not in pert:
                 # No attribute change - create minimal Data with shared x reference
-                new_edge_index = original_data.edge_index
+                new_edge_index = original_edge_index
                 
                 if 'edges_to_remove' in pert:
                     edges_to_remove = pert['edges_to_remove']
-                    mask = torch.ones(original_data.edge_index.size(1), dtype=torch.bool)
+                    mask = torch.ones(original_edge_index.size(1), dtype=torch.bool, device=self.device)
                     
                     for u, v in edges_to_remove:
-                        idx_1 = (original_data.edge_index[0] == u) & (original_data.edge_index[1] == v)
-                        idx_2 = (original_data.edge_index[0] == v) & (original_data.edge_index[1] == u)
+                        idx_1 = (original_edge_index[0] == u) & (original_edge_index[1] == v)
+                        idx_2 = (original_edge_index[0] == v) & (original_edge_index[1] == u)
                         mask = mask & (~idx_1) & (~idx_2)
                     
-                    new_edge_index = original_data.edge_index[:, mask]
+                    new_edge_index = original_edge_index[:, mask]
                 
                 # Create Data with SHARED x (no clone)
                 data = Data(
-                    x=original_data.x,  # Shared reference - no memory copy!
+                    x=original_x,  # Shared reference - no memory copy!
                     edge_index=new_edge_index,
                     num_nodes=original_data.num_nodes
                 )
             else:
                 # Must clone x for attribute perturbation
                 data = Data(
-                    x=original_data.x.clone(),
-                    edge_index=original_data.edge_index.clone(),
+                    x=original_x.clone(),
+                    edge_index=original_edge_index.clone(),
                     num_nodes=original_data.num_nodes
                 )
                 ap = pert['attr_perturbation']
@@ -163,7 +167,7 @@ class CausalGraphExplainer:
                 
                 if 'edges_to_remove' in pert:
                     edges_to_remove = pert['edges_to_remove']
-                    mask = torch.ones(data.edge_index.size(1), dtype=torch.bool)
+                    mask = torch.ones(data.edge_index.size(1), dtype=torch.bool, device=data.edge_index.device)
                     for u, v in edges_to_remove:
                         idx_1 = (data.edge_index[0] == u) & (data.edge_index[1] == v)
                         idx_2 = (data.edge_index[0] == v) & (data.edge_index[1] == u)
@@ -172,8 +176,9 @@ class CausalGraphExplainer:
             
             data_list.append(data)
         
-        # Create batch
+        # Create batch and ensure it's on the correct device
         batch = Batch.from_data_list(data_list)
+        batch = batch.to(self.device)
         
         num_nodes = original_data.num_nodes
         batched_target_indices = [i * num_nodes + target_node_idx for i in range(len(data_list))]
@@ -214,7 +219,7 @@ class CausalGraphExplainer:
             conf_orig = target_prob_orig[pred_class].item()
 
         # 2. Identify neighbors
-        edge_index = data.edge_index
+        edge_index = data.edge_index.to(self.device)
         neighbors = edge_index[1][edge_index[0] == target_node_idx].tolist()
         neighbors = list(set(neighbors))
         
@@ -231,13 +236,13 @@ class CausalGraphExplainer:
 
         # OPTIMIZATION: Limit to top neighbors by degree (most likely to be influential)
         if len(neighbors) > max_neighbors:
-            d = degree(data.edge_index[0], num_nodes=data.num_nodes)
+            d = degree(edge_index[0], num_nodes=data.num_nodes)
             neighbor_degrees = [(n, d[n].item()) for n in neighbors]
             neighbor_degrees.sort(key=lambda x: -x[1])  # Sort by degree descending
             neighbors = [n for n, _ in neighbor_degrees[:max_neighbors]]
 
         # Calculate degrees for hub analysis
-        d = degree(data.edge_index[0], num_nodes=data.num_nodes)
+        d = degree(edge_index[0], num_nodes=data.num_nodes)
         mean_deg = d.mean().item()
         std_deg = d.std().item() if d.std().item() > 0 else 1.0
         hub_threshold = mean_deg + std_deg
@@ -263,11 +268,11 @@ class CausalGraphExplainer:
                     is_hub = d[neighbor].item() > hub_threshold
                     
                     # Quick label flip check
-                    edge_index_temp = data.edge_index
+                    edge_index_temp = data.edge_index.to(self.device)
                     mask = ~(((edge_index_temp[0] == target_node_idx) & (edge_index_temp[1] == neighbor)) |
                              ((edge_index_temp[0] == neighbor) & (edge_index_temp[1] == target_node_idx)))
                     with torch.no_grad():
-                        out_pert = self.model(data_x, edge_index_temp[:, mask].to(self.device))
+                        out_pert = self.model(data_x, edge_index_temp[:, mask])
                         pred_perturbed = torch.exp(out_pert)[target_node_idx].argmax().item()
                     label_flip = pred_perturbed != pred_class
                     
@@ -516,14 +521,14 @@ class CausalGraphExplainer:
         perturbations = []
         
         # a) Structure: Remove ALL edges connected to target
-        edge_index = data.edge_index
+        edge_index = data.edge_index.to(self.device)
         neighbors = edge_index[1][edge_index[0] == target_node_idx].tolist()
         edges_to_remove = [(target_node_idx, n) for n in neighbors]
         perturbations.append({'edges_to_remove': edges_to_remove})
         
         # b) Attributes: Replace with global mean (or noise)
         # Calculate global mean of attributes
-        global_mean = data.x.mean(dim=0)
+        global_mean = data.x.to(self.device).mean(dim=0)
         perturbations.append({'attr_perturbation': {'node_idx': target_node_idx, 'value': global_mean}})
         
         # 3. Batch

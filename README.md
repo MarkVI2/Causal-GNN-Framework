@@ -57,35 +57,41 @@ soccomp/
 ├── src/                          # Source code
 │   ├── experiment_main.py        # 🎮 Main experiment orchestrator
 │   ├── analysis/                 # Analysis and evaluation
-│   │   ├── causal_explainer.py   # XAI engine for causal analysis
-│   │   └── evaluation.py         # Metrics and evaluation utilities
+│   │   ├── causal_explainer.py   # XAI: Average Causal Effect (ACE) engine
+│   │   └── evaluation.py         # Accuracy metrics and result aggregation
 │   ├── data_adapters/            # Dataset loaders
-│   │   └── reddit_loader.py      # Reddit dataset adapter
+│   │   └── reddit_loader.py      # Reddit dataset adapter with subgraph sampling
 │   ├── data_generation/          # Synthetic data generation
-│   │   ├── dataset_generation.py # Dataset creation utilities
-│   │   ├── generate_graph.py     # SBM graph generator
-│   │   ├── generate_newcomer.py  # Newcomer simulation
+│   │   ├── dataset_generation.py # Batch dataset creation utilities
+│   │   ├── generate_graph.py     # Stochastic Block Model (SBM) generator
+│   │   ├── generate_newcomer.py  # Newcomer node simulation
 │   │   └── perturbation.py       # Modularity perturbation analysis
 │   ├── models/                   # Machine learning models
-│   │   ├── gnn_model.py          # GraphSAGE architecture
-│   │   ├── gnn_trainer.py        # Training loop & NeighborLoader
-│   │   └── prediction_algorithms.py  # Heuristic baselines
+│   │   ├── gnn_model.py          # GraphSAGE architecture (inductive)
+│   │   ├── gnn_trainer.py        # Training loop with NeighborLoader
+│   │   └── prediction_algorithms.py  # Heuristic baselines (6 methods)
 │   ├── plotting/                 # Visualization
-│   │   └── generate_paper_plots_and_diagrams.py
+│   │   └── generate_paper_plots_and_diagrams.py  # Figure generation
 │   └── utils/                    # Utilities
-│       └── cleanup.py            # Resource management
+│       └── cleanup.py            # Cache/artifact cleanup
 ├── data/                         # Generated/downloaded datasets
-│   ├── sbm_baseline/             # Synthetic SBM graphs
-│   ├── org_onboarding/           # Organizational simulation data
-│   └── Reddit/                   # Reddit community dataset
+│   ├── sbm_baseline/             # Synthetic SBM graphs (25 instances)
+│   │   ├── graph_*.edgelist      # Edge lists
+│   │   ├── attributes_*.npy      # Node feature matrices
+│   │   ├── cluster_labels_*.csv  # Ground-truth cluster assignments
+│   │   └── metadata.json         # Dataset configuration
+│   ├── org_onboarding/           # Organizational onboarding simulation
+│   └── Reddit/                   # Reddit dataset (auto-downloaded via PyG)
 ├── results/                      # Experiment outputs (CSVs, reports)
 ├── figures/                      # Generated plots and diagrams
 ├── paper/                        # LaTeX paper source
+│   └── soccomp.tex               # Main paper document
 ├── docs/                         # Documentation
 │   ├── context.md                # Project context and architecture
 │   ├── notation.md               # Mathematical notation reference
-│   └── references.md             # Related literature
-└── requirements.txt              # Python dependencies
+│   └── references.md             # Related literature and citations
+├── requirements.txt              # Python dependencies
+└── README.md                     # This file
 ```
 
 ---
@@ -129,17 +135,23 @@ $$R_{S/A} = \frac{ACE_{struct}}{ACE_{attr} + \epsilon}$$
 ### Running Experiments
 
 ```bash
-cd src
+# Activate virtual environment first
+source venv/bin/activate
 
-# Run on synthetic SBM baseline dataset
-python experiment_main.py --dataset sbm_baseline --trials 120
+# Run synthetic experiments (default, fast)
+python src/experiment_main.py --trials 200
+
+# Run on pre-generated SBM baseline dataset
+python src/experiment_main.py --dataset sbm_baseline --trials 120
 
 # Run on organizational onboarding simulation
-python experiment_main.py --dataset org_onboarding --trials 120
+python src/experiment_main.py --dataset org_onboarding --trials 120
 
-# Run on real-world Reddit dataset
-python experiment_main.py --dataset reddit --trials 120
+# Run on real-world Reddit dataset (memory-intensive, auto-capped at 30 trials)
+python src/experiment_main.py --dataset reddit --trials 30
 ```
+
+**Note**: Reddit experiments are automatically capped at 30 trials maximum due to memory constraints, regardless of the `--trials` argument.
 
 ### Generating Datasets
 
@@ -197,9 +209,17 @@ pdflatex soccomp.tex
 ## Technical Features
 
 - **Device Agnostic**: Auto-detects CUDA, MPS (Apple Silicon), or CPU
+- **Memory-Optimized**: 
+  - Subgraph sampling (200 node limit for Reddit)
+  - Chunked causal analysis (4-neighbor batches)
+  - Edge masking instead of graph cloning
+  - Aggressive garbage collection
 - **Batched Inference**: Vectorized perturbation analysis for efficiency
-- **Scalable Training**: NeighborLoader for large-scale graphs (Reddit: 230k
-  nodes)
+- **Scalable Training**: 
+  - NeighborLoader for large graphs (Reddit: 230k nodes)
+  - Batch size: 1024 (configurable)
+  - Epochs: 10 for Reddit, 30 for synthetic
+- **Inductive Learning**: GraphSAGE supports newcomer prediction without retraining
 - **Modular Architecture**: Clean separation of concerns for extensibility
 
 ---
