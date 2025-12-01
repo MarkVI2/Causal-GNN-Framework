@@ -1,23 +1,59 @@
-"""Experiment runner for prediction and perturbation analyses.
+"""Experiment runner for prediction, perturbation, and causal analyses.
 
-This module orchestrates two experiment families:
+This module orchestrates four experiment families:
 
-1. Prediction experiment (`run_prediction_experiment`): evaluates several
-    newcomer cluster assignment strategies (prior, centroid similarity,
-    k-NN in attribute space, neighbor majority, and a hybrid) across
-    varying numbers of observed edges.
-2. Perturbation experiment (`run_perturbation_experiment`): measures the
-    change in graph modularity after onboarding a newcomer with true
-    edges revealed.
+1. **Prediction Experiments**:
+   - `run_prediction_experiment()`: Synthetic graphs with varying observed edges (m).
+   - `run_prediction_experiment_on_dataset()`: Pre-generated dataset files.
+   - `run_reddit_prediction_experiment()`: Real-world Reddit data with causal analysis.
+   
+   Evaluates 6 newcomer cluster assignment strategies:
+   - Prior (largest cluster)
+   - Attribute centroid similarity (cosine)
+   - k-NN in attribute space
+   - Neighbor majority vote
+   - Hybrid (attribute + neighbor)
+   - GNN (GraphSAGE inductive)
 
-Artifacts saved:
-  - CSV of accuracies per method and observed edge count.
-  - PNG plot of accuracy vs observed edges.
-  - CSV of perturbation modularity statistics.
-  - Histogram + scatter plots illustrating modularity changes.
+2. **Perturbation Experiment** (`run_perturbation_experiment`):
+   Measures graph modularity change after newcomer onboarding.
 
-Both functions return in-memory representations (nested dict or DataFrame)
-for further downstream analysis or testing.
+3. **Causal Analysis** (`run_causal_analysis`):
+   Uses Average Causal Effect (ACE) to explain GNN predictions:
+   - Homophily analysis (edge-wise importance)
+   - Structure vs Attributes comparison
+   - Fidelity metrics (model faithfulness)
+
+4. **Helper Functions**:
+   - `train_model()`: Generic GNN training loop
+   - `prepare_data_object()`: NetworkX to PyG Data conversion
+   - `add_newcomer_to_data()`: Inductive newcomer integration
+   - `load_graph_from_dataset()`: File-based graph loading
+
+**Artifacts Saved**:
+  - `results/`: CSV files with accuracies, causal scores, modularity stats
+  - `figures/`: PNG plots (accuracy curves, causal heatmaps, perturbation histograms)
+
+**Usage**:
+  ```bash
+  # Synthetic experiments (default)
+  python src/experiment_main.py --trials 200
+  
+  # Reddit experiment with causal analysis
+  python src/experiment_main.py --dataset reddit --trials 30
+  
+  # Pre-generated dataset
+  python src/experiment_main.py --dataset org_onboarding --trials 100
+  ```
+
+**Memory Optimization**:
+  Reddit experiments use:
+  - Subgraph limit: 200 nodes
+  - Batch size: 1024
+  - Chunked causal analysis (max 15 neighbors, chunk size 4)
+  - GPU/MPS acceleration when available
+
+All functions return in-memory results (dicts/DataFrames) for further analysis.
 """
 
 import os
@@ -161,7 +197,14 @@ def run_prediction_experiment(
             affinity_vector = predict_gnn(
                 gnn_model, G, attributes, newcomer_id, attr, observed_edges
             )
-            # Take argmax to get the hard cluster assignment for evaluation
+            # Ensure the newcomer is added to the graph
+            G.add_node(newcomer_id, attributes=attr)
+            G.add_edges_from(edges)
+            
+            # Check for index out-of-bounds issues
+            if newcomer_id >= len(G.nodes):
+                raise IndexError(f"Newcomer ID {newcomer_id} is out of bounds for the graph with {len(G.nodes)} nodes.")
+            
             preds_gnn.append(np.argmax(affinity_vector))
 
             trues.append(true_c)
@@ -284,6 +327,14 @@ def run_prediction_experiment_on_dataset(
             affinity_vector = predict_gnn(
                 gnn_model, G, attributes, newcomer_id, attr, observed_edges
             )
+            # Ensure the newcomer is added to the graph
+            G.add_node(newcomer_id, attributes=attr)
+            G.add_edges_from(edges)
+            
+            # Check for index out-of-bounds issues
+            if newcomer_id >= len(G.nodes):
+                raise IndexError(f"Newcomer ID {newcomer_id} is out of bounds for the graph with {len(G.nodes)} nodes.")
+            
             preds["gnn"].append(np.argmax(affinity_vector))
 
             trues.append(true_c)
@@ -441,7 +492,7 @@ def run_reddit_prediction_experiment(num_trials=30, m_values=[3, 5, 10]):
     print(f"Device: {DEVICE}")
     
     model = GraphSAGE(in_channels, hidden_channels, out_channels).to(DEVICE)
-    model = train_reddit_model(model, train_loader, epochs=3, num_batches=num_batches)
+    model = train_reddit_model(model, train_loader, epochs=10, num_batches=num_batches)
     model.eval()
     
     # Free training loader memory
@@ -865,7 +916,7 @@ def add_newcomer_to_data(data, newcomer_attr, newcomer_edges, node_to_idx):
         
     # Create new Data object (y is not needed for newcomer inference usually, but we can keep old y)
     # We don't have a label for newcomer yet (that's what we predict), so we can pad y or ignore
-    new_data = Data(x=new_x, edge_index=new_edge_index)
+    new_data = Data(x=new_x, edge_index=new_edge_index, y=data.y)
     
     return new_data, newcomer_idx
 
