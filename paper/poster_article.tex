@@ -1,0 +1,582 @@
+% Large Format Poster - Article-based (works without beamerposter)
+% Compile with: pdflatex poster_article.tex
+% Best for A0/A1 printing - just scale up
+\documentclass[12pt]{article}
+\usepackage[paperwidth=36in,paperheight=48in,margin=0.75in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{shapes,arrows,positioning,calc,fit,decorations.pathreplacing,patterns,backgrounds}
+\usepackage{xcolor}
+\usepackage{multicol}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+% Remove page numbers
+\pagestyle{empty}
+
+% Color scheme
+\definecolor{primaryblue}{RGB}{0,84,147}
+\definecolor{secondaryblue}{RGB}{70,130,180}
+\definecolor{accentorange}{RGB}{255,127,14}
+\definecolor{accentgreen}{RGB}{44,160,44}
+\definecolor{lightgray}{RGB}{248,248,248}
+\definecolor{darkgray}{RGB}{80,80,80}
+\definecolor{headerblue}{RGB}{25,55,95}
+
+% Custom section command
+\newcommand{\posterbox}[2]{%
+\noindent\begin{tikzpicture}
+\node[rectangle,fill=primaryblue,text=white,font=\bfseries\Large,minimum width=\columnwidth,minimum height=1.2cm,rounded corners=5pt,inner sep=8pt] {#1};
+\end{tikzpicture}
+\vspace{0.3cm}
+
+\noindent\fcolorbox{primaryblue}{white}{%
+\begin{minipage}[t]{\dimexpr\columnwidth-2\fboxsep-2\fboxrule}
+#2
+\end{minipage}
+}
+\vspace{0.5cm}
+}
+
+\newcommand{\findingbox}[1]{%
+\noindent\fcolorbox{accentgreen}{accentgreen!10}{%
+\begin{minipage}[t]{\dimexpr\columnwidth-2\fboxsep-2\fboxrule}
+#1
+\end{minipage}
+}
+\vspace{0.3cm}
+}
+
+\newcommand{\eqbox}[1]{%
+\begin{center}
+\fcolorbox{primaryblue}{primaryblue!5}{%
+\begin{minipage}{0.9\columnwidth}
+\centering
+#1
+\end{minipage}
+}
+\end{center}
+}
+
+\begin{document}
+
+% ============================================================
+% HEADER
+% ============================================================
+\noindent\begin{tikzpicture}[remember picture,overlay]
+\fill[headerblue] (current page.north west) rectangle ([yshift=-4in]current page.north east);
+\node[text=white,font=\bfseries,scale=4] at ([yshift=-1.5in]current page.north) 
+    {Onboarding as Network Perturbation};
+\node[text=white,font=\Large,scale=1.8] at ([yshift=-2.5in]current page.north) 
+    {Information-Efficient Prediction of Newcomer Cluster Affinities};
+\node[text=white,font=\large,scale=1.3] at ([yshift=-3.3in]current page.north) 
+    {Social Computing $\bullet$ Network Science $\bullet$ Community Detection};
+\end{tikzpicture}
+
+\vspace{4.5in}
+
+% ============================================================
+% MAIN CONTENT - THREE COLUMNS
+% ============================================================
+\begin{multicols}{3}
+
+% ============================================================
+% COLUMN 1
+% ============================================================
+
+\posterbox{Problem Overview}{
+\begin{center}
+\begin{tikzpicture}[scale=1.8]
+    % Three clusters
+    \fill[accentorange!25] (-3,1.5) circle (1.8);
+    \fill[accentgreen!25] (3,1.5) circle (1.8);
+    \fill[secondaryblue!25] (0,-2.5) circle (1.8);
+    \draw[accentorange,thick] (-3,1.5) circle (1.8);
+    \draw[accentgreen,thick] (3,1.5) circle (1.8);
+    \draw[secondaryblue,thick] (0,-2.5) circle (1.8);
+    
+    % Nodes
+    \foreach \a/\b in {-3.4/1.8, -2.6/2, -3.2/1.2, -2.8/1.6} \fill[accentorange] (\a,\b) circle (0.12);
+    \foreach \a/\b in {3.4/1.8, 2.6/2, 3.2/1.2, 2.8/1.6} \fill[accentgreen] (\a,\b) circle (0.12);
+    \foreach \a/\b in {0.2/-2.3, -0.2/-2.7, 0/-2.2, 0.3/-2.8} \fill[secondaryblue] (\a,\b) circle (0.12);
+    
+    % Newcomer
+    \node[circle,draw=red,fill=red!20,minimum size=1cm,line width=2pt,font=\Large\bfseries] (n) at (0,0) {?};
+    \draw[dashed,red,thick,->] (n) -- (-2,1.2);
+    \draw[dashed,red,thick,->] (n) -- (2,1.2);
+    \draw[dashed,red,thick,->] (n) -- (0,-1.5);
+    
+    \node[font=\Large\bfseries] at (-3,3.8) {$C_1$};
+    \node[font=\Large\bfseries] at (3,3.8) {$C_2$};
+    \node[font=\Large\bfseries] at (0,-4.8) {$C_3$};
+    \node[red,font=\large\bfseries] at (0,1.2) {Newcomer $u^*$};
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.3cm}
+\textbf{Which cluster does the newcomer belong to, given limited information?}
+
+\vspace{0.5cm}
+\hrule
+\vspace{0.5cm}
+
+\textbf{\large Research Questions:}
+\begin{itemize}
+    \item[\textcolor{primaryblue}{\textbf{RQ1}}] \textbf{Affinity Prediction:} Accuracy under partial information?
+    \item[\textcolor{primaryblue}{\textbf{RQ2}}] \textbf{Information Requirement:} Minimum data needed?
+    \item[\textcolor{primaryblue}{\textbf{RQ3}}] \textbf{Structural Impact:} How is modularity perturbed?
+\end{itemize}
+}
+
+\posterbox{Mathematical Formulation}{
+\textbf{\large Graph Structure:}
+\eqbox{
+\Large
+$G = (V, E), \qquad \mathcal{C} = \{C_1, \ldots, C_k\}$
+}
+
+\vspace{0.3cm}
+\textbf{\large Homophily Model (Edge Probabilities):}
+\eqbox{
+\Large
+$\Pr[(u,v) \in E] = \begin{cases} p_{\text{in}} & \text{if } c(u) = c(v) \\ p_{\text{out}} & \text{if } c(u) \neq c(v) \end{cases}$
+}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.5]
+    \fill[accentorange!25] (-2.5,0) circle (1);
+    \fill[accentgreen!25] (2.5,0) circle (1);
+    \foreach \a/\b in {-2.7/0.3, -2.3/-0.3, -2.5/0.5} \fill[accentorange] (\a,\b) circle (0.1);
+    \foreach \a/\b in {2.7/0.3, 2.3/-0.3, 2.5/0.5} \fill[accentgreen] (\a,\b) circle (0.1);
+    \draw[accentorange,very thick] (-2.7,0.3) -- (-2.3,-0.3);
+    \draw[accentgreen,very thick] (2.7,0.3) -- (2.3,-0.3);
+    \draw[darkgray,dashed] (-2.3,-0.3) -- (2.3,-0.3);
+    \node[font=\small] at (-2.5,-1.5) {$p_{\text{in}}=0.15$};
+    \node[font=\small] at (2.5,-1.5) {$p_{\text{in}}=0.15$};
+    \node[font=\small] at (0,0.8) {$p_{\text{out}}=0.01$};
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.3cm}
+\textbf{\large Attribute Model:}
+\eqbox{
+\Large
+$A(v) = \mu_{c(v)} + \epsilon_v, \qquad \epsilon_v \sim \mathcal{N}(0, \sigma^2 I_d)$
+}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.3]
+    \fill[accentorange] (-3,0) circle (0.2);
+    \fill[accentgreen] (0,0) circle (0.2);
+    \fill[secondaryblue] (3,0) circle (0.2);
+    \node[font=\small] at (-3,-0.6) {$\mu_1$};
+    \node[font=\small] at (0,-0.6) {$\mu_2$};
+    \node[font=\small] at (3,-0.6) {$\mu_3$};
+    \draw[accentorange,dashed] (-3,0) ellipse (1.2 and 0.6);
+    \draw[accentgreen,dashed] (0,0) ellipse (1.2 and 0.6);
+    \draw[secondaryblue,dashed] (3,0) ellipse (1.2 and 0.6);
+    \node at (0,-1.5) {Attribute space $\mathbb{R}^d$};
+\end{tikzpicture}
+\end{center}
+}
+
+\posterbox{Newcomer Model}{
+\textbf{Newcomer arrives with latent cluster $c^* \in \{1, \ldots, k\}$}
+
+\eqbox{
+\Large
+$A(u^*) = \mu_{c^*} + \epsilon_{u^*}$
+}
+
+\eqbox{
+\Large
+$E^*(u^*) = \{(u^*, v_1), \ldots, (u^*, v_M)\}$
+}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.4]
+    \draw[->,very thick] (0,0) -- (8,0) node[right] {Time};
+    \foreach \x/\lab in {0/$m\!=\!0$, 2/$m\!=\!1$, 4/$m\!=\!3$, 6/$m\!=\!5$, 8/$m\!=\!10$} {
+        \draw[thick] (\x,0.15) -- (\x,-0.15);
+        \node[font=\small] at (\x,-0.5) {\lab};
+    }
+    \foreach \x/\n in {2/1, 4/3, 6/5} {
+        \node[circle,draw=primaryblue,fill=primaryblue!20,minimum size=0.5cm,font=\small] at (\x,0.6) {\n};
+    }
+    \draw[<->,accentorange,very thick] (0,1.2) -- (6,1.2);
+    \node[font=\small,accentorange] at (3,1.6) {\textbf{Partial Observability}};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Edge noise:} $\Pr[\text{cross-cluster}] = \eta \approx 0.2$
+}
+
+% ============================================================
+% COLUMN 2
+% ============================================================
+
+\posterbox{Information Regimes}{
+\begin{center}
+\begin{tikzpicture}[scale=1.3]
+    \node[draw=primaryblue,fill=primaryblue!10,rounded corners,minimum width=9cm,minimum height=1cm,align=center] at (0,3) {\textbf{R0: Prior Only} $\qquad \mathcal{I}_{\text{R0}} = \varnothing$};
+    \node[draw=primaryblue,fill=primaryblue!10,rounded corners,minimum width=9cm,minimum height=1cm,align=center] at (0,1.5) {\textbf{R1: Attributes} $\qquad \mathcal{I}_{\text{R1}} = \{A(u^*)\}$};
+    \node[draw=primaryblue,fill=primaryblue!10,rounded corners,minimum width=9cm,minimum height=1cm,align=center] at (0,0) {\textbf{R2: Edges} $\qquad \mathcal{I}_{\text{R2}} = \{E_m(u^*)\}$};
+    \node[draw=accentgreen,fill=accentgreen!15,rounded corners,minimum width=9cm,minimum height=1cm,align=center,line width=2pt] at (0,-1.5) {\textbf{R3: Hybrid} $\qquad \mathcal{I}_{\text{R3}} = \{A(u^*), E_m(u^*)\}$};
+    \draw[->,very thick,darkgray] (-5.5,3) -- (-5.5,-1.5);
+    \node[rotate=90,font=\bfseries] at (-6.2,0.75) {More Information};
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.5cm}
+\textbf{\large Information Efficiency Problem:}
+\begin{center}
+\fcolorbox{accentorange}{accentorange!10}{
+\Large
+$\displaystyle\min_{m} \; m \quad \text{s.t.} \quad \Pr[f(\mathcal{I}) = c^*] \geq \tau$
+}
+\end{center}
+\textit{Find minimum edges $m^*$ for accuracy threshold $\tau$}
+}
+
+\posterbox{Prediction Algorithms}{
+\textbf{\large 1. Prior Baseline (R0):}
+\eqbox{
+\Large
+$\hat{C}(u^*) = \arg\max_i |C_i|$
+}
+
+\textbf{\large 2. Centroid Similarity (R1):}
+\eqbox{
+\Large
+$\hat{C}(u^*) = \arg\max_i \cos\big(A(u^*), \bar{A}(C_i)\big)$
+}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.4]
+    \fill[accentorange] (-2,0.8) circle (0.15);
+    \fill[accentgreen] (2,0.8) circle (0.15);
+    \fill[secondaryblue] (0,-1) circle (0.15);
+    \fill[red] (-1.3,0.4) circle (0.15);
+    \node[font=\small] at (-2,1.3) {$\bar{A}(C_1)$};
+    \node[font=\small] at (2,1.3) {$\bar{A}(C_2)$};
+    \node[font=\small] at (0,-1.5) {$\bar{A}(C_3)$};
+    \node[font=\small,red] at (-1.3,0.9) {$A(u^*)$};
+    \draw[dashed,red,thick] (-1.3,0.4) -- (-2,0.8) node[midway,above,font=\scriptsize] {closest};
+    \draw[dashed,gray] (-1.3,0.4) -- (2,0.8);
+    \draw[dashed,gray] (-1.3,0.4) -- (0,-1);
+\end{tikzpicture}
+\end{center}
+
+\textbf{\large 3. Neighbor Majority (R2):}
+\eqbox{
+\Large
+$\hat{C}(u^*) = \arg\max_i \big|\{v \in N(u^*) : c(v) = i\}\big|$
+}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.4]
+    \node[circle,draw=red,fill=red!20,minimum size=0.8cm,line width=2pt,font=\bfseries] (u) at (0,0) {$u^*$};
+    \foreach \a/\b in {-1.5/0.8, -1.2/-0.8, 0.6/1, 1/-0.9} {
+        \node[circle,fill=accentorange,minimum size=0.4cm] (ni) at (\a,\b) {};
+        \draw[thick] (u) -- (ni);
+    }
+    \node[circle,fill=accentgreen,minimum size=0.4cm] (ng) at (1.5,0.3) {};
+    \draw[thick] (u) -- (ng);
+    \node[font=\small] at (0,-1.8) {\textcolor{accentorange}{\textbf{4 votes}} vs \textcolor{accentgreen}{\textbf{1 vote}} $\Rightarrow \hat{C}(u^*) = C_1$};
+\end{tikzpicture}
+\end{center}
+
+\textbf{\large 4. Hybrid (R3):} Combine centroid + neighbors; prefer edges when available
+
+\vspace{0.4cm}
+\textbf{\large 5. Graph Learning (R4):}
+\eqbox{
+\Large
+$\mathbf{h}_v^{(k)} = \sigma\Big(\mathbf{W}^{(k)} \cdot \text{CONCAT}\big(\mathbf{h}_v^{(k-1)}, \text{AGG}\left(\{\mathbf{h}_u^{(k-1)}\}_{u \in \mathcal{N}(v)}\right)\big)\Big)$
+}
+\vspace{0.2cm}
+\begin{center}
+\small
+$\hat{C}(u^*) = \arg\max_i \;\text{softmax}\big(\mathbf{W}_{\text{out}} \cdot \mathbf{h}_{u^*}^{(K)}\big)_i$
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.2]
+    % Newcomer node
+    \node[circle,draw=red,fill=red!20,minimum size=0.7cm,line width=2pt,font=\small\bfseries] (u) at (0,0) {$u^*$};
+    
+    % 1-hop neighbors (direct connections)
+    \node[circle,fill=accentorange,minimum size=0.5cm] (n1) at (-1.5,0.8) {};
+    \node[circle,fill=accentorange,minimum size=0.5cm] (n2) at (-1.2,-0.9) {};
+    \node[circle,fill=accentgreen,minimum size=0.5cm] (n3) at (1.3,0.6) {};
+    
+    % 2-hop neighbors
+    \node[circle,fill=accentorange!50,minimum size=0.4cm] (n1a) at (-2.5,1.3) {};
+    \node[circle,fill=accentorange!50,minimum size=0.4cm] (n1b) at (-2.3,0.2) {};
+    \node[circle,fill=accentorange!50,minimum size=0.4cm] (n2a) at (-2,-1.5) {};
+    \node[circle,fill=accentgreen!50,minimum size=0.4cm] (n3a) at (2.2,1.1) {};
+    \node[circle,fill=accentgreen!50,minimum size=0.4cm] (n3b) at (2.1,0) {};
+    
+    % Edges from u* to 1-hop
+    \draw[thick,->] (n1) -- (u);
+    \draw[thick,->] (n2) -- (u);
+    \draw[thick,->] (n3) -- (u);
+    
+    % Edges from 2-hop to 1-hop
+    \draw[thick,gray,->] (n1a) -- (n1);
+    \draw[thick,gray,->] (n1b) -- (n1);
+    \draw[thick,gray,->] (n2a) -- (n2);
+    \draw[thick,gray,->] (n3a) -- (n3);
+    \draw[thick,gray,->] (n3b) -- (n3);
+    
+    % Aggregation annotations
+    \draw[dashed,blue!60,thick,rounded corners] (-2.8,1.6) rectangle (-1.9,-0.2);
+    \draw[dashed,blue!60,thick,rounded corners] (1.8,1.4) rectangle (2.5,-0.3);
+    \node[font=\tiny,blue!70] at (-2.35,1.8) {AGG};
+    \node[font=\tiny,blue!70] at (2.15,1.6) {AGG};
+    
+    % Labels
+    \node[font=\scriptsize] at (-1.5,1.2) {$\mathbf{h}^{(1)}$};
+    \node[font=\scriptsize] at (1.3,1) {$\mathbf{h}^{(1)}$};
+    \node[font=\scriptsize,red] at (0.5,-0.3) {$\mathbf{h}^{(2)}$};
+    
+    % Caption
+    \node[font=\small,align=center] at (0,-2.2) {GraphSAGE: \textcolor{blue!70}{\textbf{aggregate}} neighbor embeddings $\rightarrow$ \textbf{predict}};
+\end{tikzpicture}
+\end{center}
+}
+
+\posterbox{Modularity Analysis}{
+\textbf{\large Newman-Girvan Modularity:}
+\eqbox{
+\Large
+$Q = \frac{1}{2|E|} \sum_{ij} \left(A_{ij} - \frac{k_i k_j}{2|E|}\right)\delta(c_i, c_j)$
+}
+
+\vspace{0.3cm}
+\textbf{\large Perturbation Metric:}
+\begin{center}
+\fcolorbox{accentorange}{accentorange!10}{
+\Large
+$\Delta Q = Q(G') - Q(G)$
+}
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.5]
+    % Before
+    \node[font=\bfseries] at (-3,1.5) {Before};
+    \fill[accentorange!25] (-3.5,0) circle (0.8);
+    \fill[accentgreen!25] (-2.5,0) circle (0.8);
+    \foreach \a/\b in {-3.7/0.2, -3.3/-0.2} \fill[accentorange] (\a,\b) circle (0.08);
+    \foreach \a/\b in {-2.3/0.2, -2.7/-0.2} \fill[accentgreen] (\a,\b) circle (0.08);
+    \node[font=\small] at (-3,-1.3) {$Q(G)$};
+    
+    % Arrow
+    \draw[->,very thick] (-1.5,0) -- (-0.5,0) node[midway,above,font=\small] {$+u^*$};
+    
+    % After
+    \node[font=\bfseries] at (1,1.5) {After};
+    \fill[accentorange!25] (0.5,0) circle (0.8);
+    \fill[accentgreen!25] (1.5,0) circle (0.8);
+    \foreach \a/\b in {0.3/0.2, 0.7/-0.2} \fill[accentorange] (\a,\b) circle (0.08);
+    \foreach \a/\b in {1.7/0.2, 1.3/-0.2} \fill[accentgreen] (\a,\b) circle (0.08);
+    \fill[red] (0.6,0) circle (0.08);
+    \node[font=\small] at (1,-1.3) {$Q(G')$};
+\end{tikzpicture}
+\end{center}
+
+\textit{Small} $|\Delta Q|$ $\Rightarrow$ \textit{structural resilience to onboarding}
+}
+
+\posterbox{Experimental Setup}{
+\begin{center}
+\begin{tikzpicture}[scale=1.2]
+    \node[draw=primaryblue,fill=white,rounded corners,minimum width=4.5cm,minimum height=2cm,align=center] at (-3,0) {\textbf{SBM Baseline}\\$k=3$, $|C_i|=300$\\$p_{\text{in}}=0.15$, $p_{\text{out}}=0.01$\\$d=5$, $\sigma=0.1$};
+    \node[draw=primaryblue,fill=white,rounded corners,minimum width=4.5cm,minimum height=2cm,align=center] at (3,0) {\textbf{Organization}\\$k=5$, heterogeneous\\$p_{\text{in}}=0.12$, $p_{\text{out}}=0.02$\\$d=6$, $\sigma=0.12$};
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.3cm}
+\textbf{Protocol:} 120 trials per dataset, $m \in \{0, 1, 3, 5, 10\}$
+}
+
+% ============================================================
+% COLUMN 3
+% ============================================================
+
+\posterbox{Results: Prediction Accuracy}{
+\begin{center}
+\begin{tikzpicture}[scale=1.1]
+    % Axes
+    \draw[->,thick] (0,0) -- (9,0) node[right] {$m$ (observed edges)};
+    \draw[->,thick] (0,0) -- (0,7) node[above] {Accuracy};
+    
+    % Grid
+    \foreach \y in {1.4,2.8,4.2,5.6,7} \draw[lightgray] (0,\y) -- (8,\y);
+    
+    % Labels
+    \foreach \y/\lab in {0/0.0, 1.4/0.2, 2.8/0.4, 4.2/0.6, 5.6/0.8, 7/1.0} {
+        \draw (-0.1,\y) -- (0.1,\y) node[left=0.2cm] {\lab};
+    }
+    \foreach \x/\lab in {0/0, 2/1, 4/3, 6/5, 8/10} {
+        \draw (\x,-0.1) -- (\x,0.1) node[below=0.2cm] {\lab};
+    }
+    
+    % Centroid (perfect)
+    \draw[accentgreen,very thick] (0,7) -- (2,7) -- (4,7) -- (6,7) -- (8,7);
+    \foreach \x in {0,2,4,6,8} \fill[accentgreen] (\x,7) circle (0.15);
+    
+    % Neighbors (S-curve)
+    \draw[accentorange,very thick] (0,2.1) -- (2,5.37) -- (4,6.24) -- (6,6.83) -- (8,7);
+    \foreach \x/\y in {0/2.1, 2/5.37, 4/6.24, 6/6.83, 8/7} \fill[accentorange] (\x,\y) circle (0.15);
+    
+    % Prior (flat)
+    \draw[darkgray,thick,dashed] (0,2.1) -- (2,2.51) -- (4,2.68) -- (6,2.33) -- (8,2.59);
+    \foreach \x/\y in {0/2.1, 2/2.51, 4/2.68, 6/2.33, 8/2.59} \fill[darkgray] (\x,\y) circle (0.12);
+    
+    % Legend
+    \fill[accentgreen] (5.5,5.5) circle (0.12); \node[right] at (5.8,5.5) {Centroid};
+    \fill[accentorange] (5.5,4.7) circle (0.12); \node[right] at (5.8,4.7) {Neighbors};
+    \fill[darkgray] (5.5,3.9) circle (0.1); \node[right] at (5.8,3.9) {Prior};
+    
+    % Annotations
+    \draw[<-,red,thick] (4,6.24) -- (5,5) node[right,align=left,font=\small] {\textbf{89\%}\\at $m=3$};
+    \draw[<-,red,thick] (6,6.83) -- (7,6) node[right,align=left,font=\small] {\textbf{98\%}\\at $m=5$};
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.5cm}
+\begin{center}
+\begin{tabular}{l@{\hspace{0.8cm}}ccccc}
+\toprule
+\textbf{Method} & $m=0$ & $m=1$ & $m=3$ & $m=5$ & $m=10$ \\
+\midrule
+Prior & 0.30 & 0.36 & 0.38 & 0.33 & 0.37 \\
+\rowcolor{accentgreen!15} \textbf{Centroid} & \textbf{1.00} & \textbf{1.00} & \textbf{1.00} & \textbf{1.00} & \textbf{1.00} \\
+\rowcolor{accentorange!15} \textbf{Neighbors} & 0.30 & 0.77 & \textbf{0.89} & \textbf{0.98} & \textbf{1.00} \\
+Hybrid & 0.30 & 0.77 & 0.89 & 0.98 & 1.00 \\
+\bottomrule
+\end{tabular}
+\end{center}
+}
+
+\posterbox{Results: Structural Perturbation}{
+\begin{center}
+\begin{tikzpicture}[scale=1.1]
+    % Histogram
+    \draw[->,thick] (0,0) -- (8,0) node[right] {$\Delta Q$};
+    \draw[->,thick] (0,0) -- (0,5) node[above] {Frequency};
+    
+    % Bars
+    \fill[primaryblue!70] (2.5,0) rectangle (3.2,1.2);
+    \fill[primaryblue!70] (3.2,0) rectangle (3.9,3.5);
+    \fill[primaryblue!70] (3.9,0) rectangle (4.6,4.5);
+    \fill[primaryblue!70] (4.6,0) rectangle (5.3,3.2);
+    \fill[primaryblue!70] (5.3,0) rectangle (6,1.5);
+    
+    \node at (2,-0.5) {$-0.0002$};
+    \node at (4.25,-0.5) {$0$};
+    \node at (6.5,-0.5) {$+0.0002$};
+    
+    \draw[<-,red,thick] (4.25,4.5) -- (5.5,4.5) node[right,align=left] {\textbf{Mean $\approx 0$}\\Negligible!};
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.5cm}
+\begin{center}
+\fcolorbox{accentgreen}{accentgreen!10}{
+\Large
+$\mathbb{E}[\Delta Q] \approx -0.00005, \qquad \text{Std}[\Delta Q] \approx 0.00008$
+}
+\end{center}
+
+\begin{center}
+\textbf{$\Rightarrow$ Communities are robust to low-degree onboarding!}
+\end{center}
+}
+
+\findingbox{
+\begin{center}
+{\LARGE\bfseries Main Findings}
+\end{center}
+
+\vspace{0.3cm}
+
+\begin{center}
+\begin{tikzpicture}[scale=1]
+    \node[draw=accentgreen!80!black,fill=white,rounded corners,minimum width=10cm,minimum height=1.5cm,align=center,line width=2pt] at (0,3) {
+    \textbf{\Large 1. Information Efficiency}\\[0.1cm]
+    \textbf{3--5 edges} achieve \textbf{89--98\%} accuracy
+    };
+    
+    \node[draw=accentgreen!80!black,fill=white,rounded corners,minimum width=10cm,minimum height=1.5cm,align=center,line width=2pt] at (0,0.5) {
+    \textbf{\Large 2. Attribute Robustness}\\[0.1cm]
+    Centroid similarity: \textbf{100\%} accuracy
+    };
+    
+    \node[draw=accentgreen!80!black,fill=white,rounded corners,minimum width=10cm,minimum height=1.5cm,align=center,line width=2pt] at (0,-2) {
+    \textbf{\Large 3. Structural Resilience}\\[0.1cm]
+    $|\Delta Q| < 0.001$ -- negligible impact
+    };
+\end{tikzpicture}
+\end{center}
+}
+
+\posterbox{Analytical Insight}{
+\textbf{\large Chernoff Bound for Edge Prediction:}
+
+With homophily $(1-\eta) > 0.5$, error probability decays exponentially:
+
+\begin{center}
+\fcolorbox{accentorange}{accentorange!10}{
+\Large
+$\Pr[\text{error}] \leq e^{-D(\frac{1}{2} \| 1-\eta) \cdot m}$
+}
+\end{center}
+
+\begin{center}
+\begin{tikzpicture}[scale=1.2]
+    \draw[->,thick] (0,0) -- (5,0) node[right] {$m$};
+    \draw[->,thick] (0,0) -- (0,3) node[above] {$\Pr[\text{error}]$};
+    \draw[accentorange,very thick,smooth,domain=0:4.5,samples=50] plot (\x, {2.5*exp(-0.8*\x)});
+    \node at (2.5,-0.8) {\textit{Exponential decay} $\Rightarrow$ few edges suffice};
+\end{tikzpicture}
+\end{center}
+}
+
+\posterbox{Design Implications \& Future Work}{
+\textbf{\large Design Implications:}
+\begin{center}
+\begin{tikzpicture}[scale=1]
+    \node[draw=primaryblue,fill=primaryblue!10,rounded corners,minimum width=4.5cm,minimum height=1.2cm,align=center] at (-2.8,0) {Cheap Attributes?\\$\Rightarrow$ Use Centroid};
+    \node[draw=accentorange,fill=accentorange!10,rounded corners,minimum width=4.5cm,minimum height=1.2cm,align=center] at (2.8,0) {Expensive Attributes?\\$\Rightarrow$ Solicit 3--5 edges};
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.5cm}
+\textbf{\large Future Directions:}
+\begin{itemize}
+    \item Overlapping communities \& power-law degrees
+    \item Temporal dynamics \& optimal stopping
+    \item Graph neural networks for noisy regimes
+    \item Adversarial newcomer detection
+    \item Real-world validation (Reddit, Discord, Slack)
+    \item Batch onboarding analysis
+\end{itemize}
+}
+
+\end{multicols}
+
+% ============================================================
+% FOOTER
+% ============================================================
+\vfill
+\noindent\begin{tikzpicture}[remember picture,overlay]
+\fill[headerblue] ([yshift=0.8in]current page.south west) rectangle (current page.south east);
+\node[text=white,font=\large] at ([yshift=0.4in]current page.south) 
+    {\textbf{Code \& Data Available} $\bullet$ Social Computing Research $\bullet$ Reproducible Experiments};
+\end{tikzpicture}
+
+\end{document}

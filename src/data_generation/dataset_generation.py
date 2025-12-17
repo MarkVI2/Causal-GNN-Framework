@@ -23,7 +23,7 @@ import numpy as np
 import networkx as nx
 import pandas as pd
 
-from generate_graph import generate_clustered_graph
+from .generate_graph import generate_clustered_graph
 
 
 def _save_single_graph(

@@ -1,7 +1,11 @@
-numpy
-pandas
-networkx
-matplotlib
-scikit-learn
-torch
-torch-geometric
+numpy>=1.26.0
+pandas>=2.0.0
+networkx>=3.0
+matplotlib>=3.8.0
+scikit-learn>=1.3.0
+torch>=2.0.0
+seaborn>=0.13.0
+torch-geometric>=2.5.0
+torch-scatter>=2.1.0
+# Note: Install torch-sparse with: pip install torch-sparse -f https://data.pyg.org/whl/torch-2.6.0+cu124.html
+torch-sparse>=0.6.18

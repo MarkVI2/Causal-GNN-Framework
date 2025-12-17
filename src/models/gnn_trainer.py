@@ -3,7 +3,8 @@ import torch.nn.functional as F
 from torch_geometric.data import Data
 import numpy as np
 import os
-from gnn_model import GraphSAGE
+from .gnn_model import GraphSAGE
+from tqdm import tqdm
 
 def get_optimal_device():
     """Determine the best available device for training."""
@@ -108,4 +109,75 @@ def train_gnn(G, attributes, cluster_labels, num_classes, hidden_channels=16, ep
             print(f"Epoch {epoch:03d}/{epochs}: Loss {current_loss:.4f}")
 
         
+    return model
+
+def train_reddit_model(model, loader, epochs=5, lr=0.01, num_batches=None):
+    """
+    Trains the GraphSAGE model on Reddit using NeighborLoader.
+    
+    Args:
+        model: GraphSAGE model to train.
+        loader: NeighborLoader for mini-batch training.
+        epochs: Number of training epochs.
+        lr: Learning rate.
+        num_batches: Total number of batches (for progress bar). If None, uses len(loader).
+    """
+    device = get_optimal_device()
+    model = model.to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=5e-4)
+    model.train()
+    
+    # Try to get total batches for progress bar
+    try:
+        total_batches = num_batches if num_batches else len(loader)
+    except:
+        total_batches = None
+    
+    print(f"\n--- Starting Training on Reddit (Device: {device}) ---")
+    print(f"    Batches per epoch: {total_batches if total_batches else 'unknown'}")
+    
+    for epoch in range(epochs):
+        total_loss = 0
+        total_nodes = 0
+        
+        pbar = tqdm(loader, desc=f"Epoch {epoch+1}/{epochs}", total=total_batches)
+        for batch in pbar:
+            batch = batch.to(device)
+            optimizer.zero_grad()
+            
+            # Forward pass
+            # batch.x is features of all nodes in the batch (target + neighbors)
+            # batch.edge_index is edges in the subgraph
+            out = model(batch.x, batch.edge_index)
+            
+            # We only compute loss on the target nodes (batch_size)
+            # In NeighborLoader, the first batch_size nodes are the target nodes
+            batch_size = batch.batch_size
+            out = out[:batch_size]
+            y = batch.y[:batch_size]
+            
+            loss = F.nll_loss(out, y)
+            loss.backward()
+            optimizer.step()
+            
+            total_loss += loss.item() * batch_size
+            total_nodes += batch_size
+            
+            pbar.set_postfix({"loss": f"{total_loss / total_nodes:.4f}"})
+            
+            # Memory optimization: clear cache periodically
+            if device.type == 'cuda' and total_nodes % 10000 == 0:
+                torch.cuda.empty_cache()
+            elif device.type == 'mps' and total_nodes % 10000 == 0:
+                # MPS doesn't have empty_cache, but we can delete intermediate tensors
+                del out, loss
+                
+        # End of epoch memory cleanup
+        if device.type == 'cuda':
+            torch.cuda.empty_cache()
+            
+        avg_loss = total_loss / total_nodes if total_nodes > 0 else 0
+        print(f"    Epoch {epoch+1} complete. Avg Loss: {avg_loss:.4f}")
+            
+    print("--- Training Complete ---\n")
     return model

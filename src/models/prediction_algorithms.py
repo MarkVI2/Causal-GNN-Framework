@@ -45,7 +45,7 @@ def predict_attribute_centroid(attr, centroids) -> np.ndarray:
     return exp_sims / np.sum(exp_sims)
 
 
-def predict_knn_attribute(attr, attributes, cluster_labels, k: int = 5) -> np.ndarray:
+def predict_knn_attribute(attr, attributes, cluster_labels, k: int = 5, num_clusters: int = None) -> np.ndarray:
     """Perform k-NN classification in attribute space.
 
     Computes Euclidean distances to all existing nodes, selects the ``k``
@@ -56,6 +56,8 @@ def predict_knn_attribute(attr, attributes, cluster_labels, k: int = 5) -> np.nd
         attributes (dict[int, np.ndarray]): Mapping node -> attribute vector.
         cluster_labels (dict[int, int]): Node -> cluster id.
         k (int): Number of neighbors.
+        num_clusters (int, optional): Total number of clusters. If None, inferred as
+            max(labels) + 1 to avoid index errors when subgraph has sparse labels.
 
     Returns:
         np.ndarray: Affinity vector (fraction of votes per cluster).
@@ -63,7 +65,9 @@ def predict_knn_attribute(attr, attributes, cluster_labels, k: int = 5) -> np.nd
     dists = {node: np.linalg.norm(attr - attributes[node]) for node in attributes}
     nearest = sorted(dists, key=dists.get)[:k]
 
-    num_clusters = len(set(cluster_labels.values()))
+    if num_clusters is None:
+        # Use max+1 instead of len(set()) to handle sparse label subsets
+        num_clusters = max(cluster_labels.values()) + 1
     votes = np.zeros(num_clusters)
     
     for n in nearest:
