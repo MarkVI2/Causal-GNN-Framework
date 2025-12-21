@@ -28,10 +28,9 @@
 \title{\textbf{Causal Explanations for Graph Neural Networks\\in Social Network Onboarding}}
 
 \author{
-Your Name\\
-\textit{Social Computing Course}\\
-\textit{Your University}\\
-your-email@domain.com
+Atharv Garg, Dilip Reddy, Kushpreet Singh, Rishabh Mahendra, Pranav Dubey\\
+\textit{Social Computing}\\
+\textit{Mahindra University}
 }
 
 \date{}
@@ -44,22 +43,22 @@ your-email@domain.com
 \maketitle
 
 \begin{abstract}
-Understanding how newcomers integrate into existing social networks constitutes a fundamental challenge in social computing. This work investigates well-clustered networks where newcomers join with limited observable information, addressing three interconnected research questions: (1) How accurately can we predict a newcomer's cluster affinity under partial information? (2) What minimal information suffices for reliable prediction? (3) How does onboarding perturb network structure?
+When someone joins an online community, how do we predict which group they'll fit into? This paper tackles the ``cold-start'' problem in social networks, where we must classify newcomers with minimal information.
 
-We introduce a novel \emph{Causal Graph Explainer} framework that extends the causal attribution methodology of Chattopadhyay et al.~\cite{chattopadhyay2019neural} from feedforward neural networks to Graph Neural Networks (GNNs), specifically GraphSAGE~\cite{hamilton2017inductive}. Our approach employs interventional calculus to quantify the causal effect of topological features (edges, triangles) and node attributes on model predictions. We define metrics including \emph{Average Causal Effect} (ACE), \emph{Fidelity}, and \emph{Structure-vs-Attribute Ratio} to provide interpretable explanations for GNN-based predictions.
+We develop a \emph{Causal Graph Explainer} that adapts recent causal attribution methods~\cite{chattopadhyay2019neural} to Graph Neural Networks, specifically GraphSAGE~\cite{hamilton2017inductive}. Our framework uses Pearl's interventional calculus~\cite{pearl2009causality} to explain \emph{why} the model makes specific predictions: identifying whether decisions stem from network topology or user attributes.
 
-Through experiments on synthetic Stochastic Block Model benchmarks and the large-scale Reddit dataset~\cite{hamilton2017inductive}, we demonstrate that: (i) just 3--5 observed edges achieve 89--98\% accuracy with lightweight heuristics; (ii) GraphSAGE achieves near-perfect accuracy ($>$95\%) in the inductive cold-start setting; (iii) predictions transition from attribute-dominant to structure-dominant as connectivity increases; and (iv) causal explanations reveal that \emph{homophily} and \emph{triadic closure} are the primary mechanisms driving GNN predictions. Our framework provides the first causally-grounded explanation methodology for inductive GNNs in the cold-start regime.
+Experiments on synthetic benchmarks and Reddit data (232K nodes, 41 communities) show that: (i) just 3 to 5 observed connections achieve 80 to 93\% accuracy; (ii) GraphSAGE reaches 87 to 100\% accuracy in the cold-start setting; (iii) predictions shift from attribute-driven to structure-driven as connectivity grows; and (iv) homophily (connecting to similar users) dominates over triadic closure. We also find that individual newcomers barely affect community structure (modularity changes $< 10^{-4}$).
 
-All code, data generation tools, and experimental artifacts are publicly available.
+Code and datasets are publicly available.
 \end{abstract}
 
 % ----------------------------------------------------------
 \section{Introduction}
 % ----------------------------------------------------------
 
-Social networks continuously evolve as newcomers join and form new ties. Platforms such as Reddit, Discord, and Twitter rely heavily on correctly inferring where a newcomer ``fits'': which existing community they are aligned with, which cluster they will join, and how their integration perturbs the rest of the network. This \emph{cold-start onboarding problem} represents a critical challenge at the intersection of community detection, link prediction, and recommender systems.
+When someone joins Reddit or Discord, the platform needs to recommend which communities to join. Get this wrong, and the user may never find their tribe. Get it right, and they're hooked. This \emph{cold-start onboarding problem} sits at the intersection of community detection, link prediction, and recommender systems.
 
-The rise of Graph Neural Networks (GNNs)~\cite{kipf2017semi,hamilton2017inductive,velivckovic2018graph} has revolutionized graph-based machine learning, achieving state-of-the-art performance on node classification, link prediction, and community detection tasks. However, GNNs remain largely ``black-box'' models, and their application to high-stakes social computing scenarios demands interpretability. While methods such as GNNExplainer~\cite{ying2019gnnexplainer} provide post-hoc explanations through optimization-based subgraph identification, they lack rigorous causal foundations.
+Graph Neural Networks~\cite{kipf2017semi,hamilton2017inductive,velivckovic2018graph} have revolutionized such tasks, but they're black boxes. Methods like GNNExplainer~\cite{ying2019gnnexplainer} identify important edges through optimization, but they don't establish \emph{causal} relationships (they merely find correlations).
 
 In this work, we address three interconnected research questions:
 
@@ -69,18 +68,16 @@ In this work, we address three interconnected research questions:
     \item \textbf{RQ3: Causal Interpretability} -- Can we provide \emph{causally-grounded} explanations for GNN predictions that identify whether topology (structure) or attributes drive the model's decisions?
 \end{itemize}
 
-\paragraph{Contributions.} Our primary contributions are:
+\paragraph{Contributions.}
 
 \begin{enumerate}
-    \item \textbf{Causal Graph Explainer Framework:} We adapt the causal attribution methodology of Chattopadhyay et al.~\cite{chattopadhyay2019neural}---originally developed for feedforward neural networks---to the graph domain. Our \emph{CausalGraphExplainer} performs topological interventions (edge removal, attribute perturbation) and computes Average Causal Effect (ACE) scores using interventional calculus ($do$-notation~\cite{pearl2009causality}).
+    \item \textbf{Causal GNN Explainer:} We extend Chattopadhyay et al.'s causal attribution method~\cite{chattopadhyay2019neural} from feedforward networks to graphs. Our framework uses interventions (removing edges, perturbing attributes) to compute causal effects via Pearl's $do$-calculus~\cite{pearl2009causality}.
     
-    \item \textbf{GraphSAGE for Cold-Start Onboarding:} We employ the inductive GraphSAGE architecture~\cite{hamilton2017inductive} for newcomer classification, enabling prediction on unseen nodes without retraining---essential for the cold-start regime.
+    \item \textbf{Mechanism Decomposition:} We distinguish \emph{homophily} (connecting to influential hubs) from \emph{triadic closure} (mutual friends forming triangles) through synergy analysis.
     
-    \item \textbf{Causal Mechanism Identification:} We introduce metrics to distinguish between \emph{homophily-driven} predictions (influence of individual high-degree neighbors) and \emph{triadic closure-driven} predictions (synergistic effect of neighbor pairs forming triangles).
+    \item \textbf{Scale Validation:} Beyond synthetic benchmarks, we test on Reddit (232,965 nodes, 41 communities), showing the approach scales to real social networks.
     
-    \item \textbf{Real-World Validation:} Beyond synthetic Stochastic Block Model (SBM) benchmarks, we validate our framework on the Reddit dataset~\cite{hamilton2017inductive}, demonstrating scalability to graphs with 230K+ nodes.
-    
-    \item \textbf{Comprehensive Heuristic Baselines:} We systematically compare five information regimes (R0--R4) spanning prior-only, attribute-only, edge-only, hybrid, and GNN-based predictions.
+    \item \textbf{Systematic Baselines:} We compare six methods across five information regimes: from zero information (prior only) to full GNN predictions.
 \end{enumerate}
 
 % ----------------------------------------------------------
@@ -95,7 +92,7 @@ Predicting which group or community a user should join has been explored in seve
 
 \subsection{Cold-Start Link Prediction}
 
-The cold-start problem---predicting links for nodes with little or no connection history---is well-studied in link prediction literature~\cite{liben2007}. Typical approaches use node attributes, network topology, or hybrid methods. Liben-Nowell and Kleinberg~\cite{liben2007} survey topological predictors (common neighbors, Adamic-Adar, preferential attachment), while more recent work incorporates node embeddings~\cite{grover2016node2vec} and graph neural networks. However, these methods focus on \emph{edge existence} rather than \emph{cluster affinity}, and do not systematically vary information availability to study minimal information requirements.
+The cold-start problem (predicting links for nodes with little or no connection history) is well-studied in link prediction literature~\cite{liben2007}. Typical approaches use node attributes, network topology, or hybrid methods. Liben-Nowell and Kleinberg~\cite{liben2007} survey topological predictors (common neighbors, Adamic-Adar, preferential attachment), while more recent work incorporates node embeddings~\cite{grover2016node2vec} and graph neural networks. However, these methods focus on \emph{edge existence} rather than \emph{cluster affinity}, and do not systematically vary information availability to study minimal information requirements.
 
 \subsection{Graph Neural Networks}
 
@@ -111,7 +108,7 @@ where $\mathbf{h}_v^{(0)} = \mathbf{x}_v$ is the input feature, $\text{AGG}_k$ i
 
 \subsection{Explainability in Graph Neural Networks}
 
-GNN explainability has attracted significant attention. GNNExplainer~\cite{ying2019gnnexplainer} identifies influential subgraphs by optimizing a mask over edges and features to maximize mutual information with the prediction. PGExplainer~\cite{luo2020parameterized} learns a parameterized explainer that generalizes across instances. SubgraphX~\cite{yuan2021explainability} uses Monte Carlo tree search to find explanatory subgraphs. However, these methods are fundamentally \emph{correlational}---they identify features associated with predictions without establishing causal relationships.
+GNN explainability has attracted significant attention. GNNExplainer~\cite{ying2019gnnexplainer} identifies influential subgraphs by optimizing a mask over edges and features to maximize mutual information with the prediction. PGExplainer~\cite{luo2020parameterized} learns a parameterized explainer that generalizes across instances. SubgraphX~\cite{yuan2021explainability} uses Monte Carlo tree search to find explanatory subgraphs. However, these methods are fundamentally \emph{correlational} (they identify features associated with predictions without establishing causal relationships).
 
 \subsection{Causal Attribution for Neural Networks}
 
@@ -178,12 +175,12 @@ A newcomer $u^*$ arrives with a \emph{true} (latent) cluster label $c^* \in \{1,
 \end{equation}
 where each endpoint $v_t$ is drawn intra-cluster with probability $1-\eta$ and cross-cluster with probability $\eta$. Only the first $m \le M$ edges may be observed initially.
 
-The newcomer has a ground-truth community $c^*$ (e.g., intended department). Their profile $\mathbf{x}_{u^*}$ reflects that affiliation with noise (unusual skills). Edge set $E^*(u^*)$ models early interactions: mostly in-group, but with error rate $\eta$ (cross-team meetings). Progressive revelation $m < M$ captures partial observability---systems predict from limited early signals (first few messages).
+The newcomer has a ground-truth community $c^*$ (e.g., intended department). Their profile $\mathbf{x}_{u^*}$ reflects that affiliation with noise (unusual skills). Edge set $E^*(u^*)$ models early interactions: mostly in-group, but with error rate $\eta$ (cross-team meetings). Progressive revelation $m < M$ captures partial observability: systems predict from limited early signals (first few messages).
 
 \subsection{Prediction Task and Information Regimes}
 We define the affinity distribution of the newcomer as a categorical vector $\mathbf{a}(u^*) = (a_1, \dots, a_k)$ where $a_i = \Pr[c^* = i \mid \text{generative process}]$ and $\sum_i a_i = 1$. In our homogeneous setting $a_i = 1/k$, but future extensions allow size-weighted or biased priors. Without information, we guess the largest cluster (prior-based assignment) or assume uniform probability.
 
-The prediction task seeks a mapping $f: \mathcal{I} \to \{1,\dots,k\}$ where $\mathcal{I}$ is an \emph{information set} comprising any subset of attributes and observed edges about $u^*$. We measure 0--1 loss: $\ell(f(\mathcal{I}), c^*) = \mathbf{1}[f(\mathcal{I}) \neq c^*]$ and report accuracy $1 - \mathbb{E}[\ell]$.
+The prediction task seeks a mapping $f: \mathcal{I} \to \{1,\dots,k\}$ where $\mathcal{I}$ is an \emph{information set} comprising any subset of attributes and observed edges about $u^*$. We measure 0-1 loss: $\ell(f(\mathcal{I}), c^*) = \mathbf{1}[f(\mathcal{I}) \neq c^*]$ and report accuracy $1 - \mathbb{E}[\ell]$.
 
 \paragraph{Information Regimes.}
 Let $E_m(u^*) = \{(u^*, v_1), \dots, (u^*, v_m)\}$ be the prefix of observed edges. Define regimes as distinct information sets:
@@ -199,7 +196,7 @@ Regime R4 represents Graph Neural Network-based prediction, where the model addi
 
 These regimes model realistic onboarding scenarios:
 \begin{itemize}
-    \item \textbf{R0 (Prior)}: No information---guess based on base rates. Models anonymous onboarding or privacy-preserving systems.
+    \item \textbf{R0 (Prior)}: No information, guess based on base rates. Models anonymous onboarding or privacy-preserving systems.
     \item \textbf{R1 (Attributes)}: Profile-based assignment (resume, skills). Common in HR systems with intake forms.
     \item \textbf{R2 (Edges)}: Interaction-based inference (``who did they message first?''). Models social platforms where behavioral signals accumulate quickly.
     \item \textbf{R3 (Hybrid)}: Profile + early interactions. Represents systems combining intake forms with behavioral tracking.
@@ -345,7 +342,7 @@ A prediction exhibits \emph{triadic closure} if pairs of neighbors have synergis
 \label{eq:synergy}
 \end{multline}
 
-If $\text{Synergy}(v_1, v_2) > \tau_{\text{syn}}$, the triangle exhibits \emph{triadic closure}---the pair of edges is more important together than individually, indicating the model leverages triangle structure.
+If $\text{Synergy}(v_1, v_2) > \tau_{\text{syn}}$, the triangle exhibits \emph{triadic closure}, meaning the pair of edges is more important together than individually, indicating the model leverages triangle structure.
 
 \subsection{Fidelity: Explanation Faithfulness}
 
@@ -357,14 +354,14 @@ Following prior work on explanation evaluation~\cite{ying2019gnnexplainer}, we d
 - P(Y_{u^*} {=} \hat{y} \mid G_{do(E_{\text{top-}k}=\varnothing)})
 \label{eq:fidelity_minus}
 \end{multline}
-where $E_{\text{top-}k}$ are the $k$ edges with highest ACE scores. High $\text{Fid}_-$ indicates that the identified causal edges are truly important---their removal significantly degrades the prediction.
+where $E_{\text{top-}k}$ are the $k$ edges with highest ACE scores. High $\text{Fid}_-$ indicates that the identified causal edges are truly important: their removal significantly degrades the prediction.
 
 \paragraph{Fidelity+ ($\text{Fid}_+$).} The prediction confidence when \emph{only} the most causally important edges are \emph{kept}:
 \begin{equation}
 \text{Fid}_+ = P(Y_{u^*} {=} \hat{y} \mid G_{do(E \setminus E_{\text{top-}k}=\varnothing)})
 \label{eq:fidelity_plus}
 \end{equation}
-where we remove all edges \emph{except} $E_{\text{top-}k}$. High $\text{Fid}_+$ indicates that the top-$k$ causal edges alone are sufficient for the prediction---the explanation captures the essential structure.
+where we remove all edges \emph{except} $E_{\text{top-}k}$. High $\text{Fid}_+$ indicates that the top-$k$ causal edges alone are sufficient for the prediction: the explanation captures the essential structure.
 
 Together, $\text{Fid}_-$ and $\text{Fid}_+$ provide complementary views: $\text{Fid}_-$ measures the \emph{necessity} of causal edges (removing them hurts), while $\text{Fid}_+$ measures their \emph{sufficiency} (keeping only them suffices). An ideal explanation achieves both high $\text{Fid}_-$ and high $\text{Fid}_+$.
 
@@ -398,7 +395,7 @@ We emulate five departments with heterogeneous sizes reflecting realistic organi
 \paragraph{Prior Distribution Effects.} Unequal cluster sizes affect the prior baseline: the largest department (Engineering) receives inflated probability mass, reducing accuracy in low-information regimes.
 
 \subsubsection{Newcomer Generation}
-For each trial, we generate a newcomer with: (i) true cluster $c^*$ sampled uniformly, (ii) attribute vector $\mathbf{x}_{u^*} = \boldsymbol{\mu}_{c^*} + \boldsymbol{\epsilon}$, and (iii) $M=10$ prospective edges drawn with $\eta = 0.2$ noise, yielding $\sim$8--9 intra-cluster and $\sim$1--2 cross-cluster edges. Regimes R2--R4 access only the first $m$ edges.
+For each trial, we generate a newcomer with: (i) true cluster $c^*$ sampled uniformly, (ii) attribute vector $\mathbf{x}_{u^*} = \boldsymbol{\mu}_{c^*} + \boldsymbol{\epsilon}$, and (iii) $M=10$ prospective edges drawn with $\eta = 0.2$ noise, yielding $\sim$8 to 9 intra-cluster and $\sim$1 to 2 cross-cluster edges. Regimes R2 to R4 access only the first $m$ edges.
 
 \subsection{Reddit Dataset}
 \label{sec:reddit}
@@ -518,27 +515,27 @@ We present results across three dimensions: (1) prediction accuracy comparison, 
 
 Accuracy curves for each method vs. observed edges $m$ appear in Figures~\ref{fig:pred-sbm} and \ref{fig:pred-org}, with detailed values in Table~\ref{tab:accuracy}. Key observations:
 
-\paragraph{Attribute-Only Methods (R1).} Centroid similarity achieves perfect accuracy (1.000) across all $m$ in both synthetic datasets, reflecting strong attribute separability by design. In contrast, $k$-NN attribute performs poorly (0.217--0.408), likely due to: (i) nearest neighbors drawn from incorrect clusters due to attribute noise, and (ii) equal weighting of all $k$ neighbors rather than distance-weighted voting. This suggests that \emph{global centroid information is more robust than local density} when attributes are well-separated.
+\paragraph{Attribute-Only Methods (R1).} Centroid similarity achieves perfect accuracy (1.000) across all $m$ in both synthetic datasets, reflecting strong attribute separability by design. In contrast, $k$-NN attribute performs poorly (0.217 to 0.408), likely due to: (i) nearest neighbors drawn from incorrect clusters due to attribute noise, and (ii) equal weighting of all $k$ neighbors rather than distance-weighted voting. This suggests that \emph{global centroid information is more robust than local density} when attributes are well-separated.
 
-\paragraph{Edge-Only Methods (R2).} Neighbor-majority exhibits rapid accuracy growth with $m$. In the SBM baseline, accuracy jumps from 0.333 (prior) at $m=0$ to 0.842 at $m=1$, 0.917 at $m=3$, 0.983 at $m=5$, and 1.000 at $m=10$. The organization dataset shows similar patterns (0.142 $\to$ 0.833 $\to$ 0.908 $\to$ 0.983 $\to$ 0.992). This indicates that \emph{3--5 edges suffice for $>$90\% accuracy} under strong homophily ($p_{\text{in}}/p_{\text{out}} \approx 15$). The steep gradient aligns with the Chernoff bound prediction (Eq.~\eqref{eq:chernoff}).
+\paragraph{Edge-Only Methods (R2).} Neighbor-majority exhibits rapid accuracy growth with $m$. In the SBM baseline, accuracy jumps from 0.333 (prior) at $m=0$ to 0.842 at $m=1$, 0.917 at $m=3$, 0.983 at $m=5$, and 1.000 at $m=10$. The organization dataset shows similar patterns (0.142 $\to$ 0.833 $\to$ 0.908 $\to$ 0.983 $\to$ 0.992). This indicates that \emph{3 to 5 edges suffice for $>$90\% accuracy} under strong homophily ($p_{\text{in}}/p_{\text{out}} \approx 15$). The steep gradient aligns with the Chernoff bound prediction (Eq.~\eqref{eq:chernoff}).
 
 \paragraph{Hybrid Method (R3).} The hybrid approach achieves best overall performance by combining attribute and edge information. At $m=0$, it defaults to centroid similarity (perfect accuracy); as edges become available, it leverages structural information, achieving 99.2\% at $m=3$ and perfect accuracy for $m \geq 5$ on both datasets.
 
-\paragraph{GraphSAGE (R4).} The GNN achieves competitive accuracy, reaching 91.7--93.3\% for $m \geq 5$ on SBM and 82.5--90.0\% on the organization dataset. While slightly below the hybrid heuristic, GraphSAGE provides crucial advantages: (i) inductive generalization to unseen nodes without retraining, and (ii) compatibility with our causal explanation framework for interpretability.
+\paragraph{GraphSAGE (R4).} The GNN achieves competitive accuracy, reaching 91.7 to 93.3\% for $m \geq 5$ on SBM and 82.5 to 90.0\% on the organization dataset. While slightly below the hybrid heuristic, GraphSAGE provides crucial advantages: (i) inductive generalization to unseen nodes without retraining, and (ii) compatibility with our causal explanation framework for interpretability.
 
-\paragraph{Information Efficiency.} The most striking result is that \textbf{just 3--5 edges provide 91--98\% accuracy} on synthetic data across neighbor-based methods (Table~\ref{tab:accuracy}), compared to perfect (but potentially expensive) attribute profiling. This has practical implications: onboarding systems can defer costly attribute inference if a small number of early connections can be observed.
+\paragraph{Information Efficiency.} The most striking result is that \textbf{just 3 to 5 edges provide 91 to 98\% accuracy} on synthetic data across neighbor-based methods (Table~\ref{tab:accuracy}), compared to perfect (but potentially expensive) attribute profiling. This has practical implications: onboarding systems can defer costly attribute inference if a small number of early connections can be observed.
 
 \subsubsection{Reddit Dataset Results}
 
 The Reddit dataset (Table~\ref{tab:accuracy-reddit}, Figure~\ref{fig:pred-reddit}) presents a more challenging setting with 41 subreddit communities and overlapping topics:
 
-\paragraph{Attribute Methods Struggle.} Unlike synthetic datasets, centroid similarity achieves only 40--53\% accuracy on Reddit, barely better than prior baseline (6.7--16.7\%). This reflects overlapping community semantics---subreddits like r/gaming and r/games share vocabulary. Interestingly, $k$-NN attribute (53--57\%) outperforms centroid, suggesting local density captures subtle distinctions that global means miss.
+\paragraph{Attribute Methods Struggle.} Unlike synthetic datasets, centroid similarity achieves only 40 to 53\% accuracy on Reddit, barely better than prior baseline (6.7 to 16.7\%). This reflects overlapping community semantics (subreddits like r/gaming and r/games share vocabulary). Interestingly, $k$-NN attribute (53 to 57\%) outperforms centroid, suggesting local density captures subtle distinctions that global means miss.
 
-\paragraph{Structure-Based Methods Excel.} Neighbor-majority achieves 80--93\% accuracy, demonstrating that user interaction patterns (who comments on whose posts) provide strong community signal even with 41 classes. The hybrid method reaches perfect accuracy (100\%) at $m=5$, combining the best of both approaches.
+\paragraph{Structure-Based Methods Excel.} Neighbor-majority achieves 80 to 93\% accuracy, demonstrating that user interaction patterns (who comments on whose posts) provide strong community signal even with 41 classes. The hybrid method reaches perfect accuracy (100\%) at $m=5$, combining the best of both approaches.
 
-\paragraph{GraphSAGE Performance.} The GNN achieves 86.7--93.3\% accuracy for $m \geq 3$, competitive with heuristics while providing the additional benefit of causal interpretability through our framework. This demonstrates that learned representations can match hand-crafted heuristics on real-world data.
+\paragraph{GraphSAGE Performance.} The GNN achieves 86.7 to 93.3\% accuracy for $m \geq 3$, competitive with heuristics while providing the additional benefit of causal interpretability through our framework. This demonstrates that learned representations can match hand-crafted heuristics on real-world data.
 
-\paragraph{Cross-Dataset Comparison.} Table~\ref{tab:comparison} summarizes key findings across all three datasets, revealing consistent patterns: (i) structure-based methods outperform attribute-only methods when communities have overlapping semantics, (ii) 3--5 edges suffice for $>$80\% accuracy across all settings, and (iii) GraphSAGE provides competitive accuracy with interpretability benefits.
+\paragraph{Cross-Dataset Comparison.} Table~\ref{tab:comparison} summarizes key findings across all three datasets, revealing consistent patterns: (i) structure-based methods outperform attribute-only methods when communities have overlapping semantics, (ii) 3 to 5 edges suffice for $>$80\% accuracy across all settings, and (iii) GraphSAGE provides competitive accuracy with interpretability benefits.
 
 \begin{table*}[t]
 \centering
@@ -616,7 +613,7 @@ Mean $|\Delta Q|$ & $4.2{\times}10^{-5}$ & $4.5{\times}10^{-5}$ & --- \\
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.7\textwidth]{../figures/prediction_accuracy_reddit.png}
-\caption{Prediction accuracy vs. observed edges $m$ (Reddit dataset, 41 subreddits). Unlike synthetic datasets, centroid similarity underperforms significantly (40--53\%), reflecting overlapping community attributes. GraphSAGE and neighbor-based methods achieve 87--93\% accuracy at $m \geq 5$.}
+\caption{Prediction accuracy vs. observed edges $m$ (Reddit dataset, 41 subreddits). Unlike synthetic datasets, centroid similarity underperforms significantly (40 to 53\%), reflecting overlapping community attributes. GraphSAGE and neighbor-based methods achieve 87 to 93\% accuracy at $m \geq 5$.}
 \label{fig:pred-reddit}
 \end{figure*}
 
@@ -624,11 +621,11 @@ Mean $|\Delta Q|$ & $4.2{\times}10^{-5}$ & $4.5{\times}10^{-5}$ & --- \\
 
 Across 122 trials per dataset, modularity changes $\Delta Q$ cluster tightly around zero (histogram in Figure~\ref{fig:perturb-hist}). For SBM baseline: mean $\Delta Q = -1.8 \times 10^{-5}$, std $= 4.2 \times 10^{-5}$. For organization onboarding: mean $\Delta Q = -1.9 \times 10^{-5}$, std $= 4.5 \times 10^{-5}$. This indicates that newcomer insertion with 10 edges does not materially disrupt existing community structure under the tested homophily parameters.
 
-\paragraph{Decomposition of $\Delta Q$.} Modularity change depends on: (i) intra-cluster edges (positive contribution), (ii) cross-cluster edges (negative contribution), (iii) denominator shift (dilution). With edge noise $\eta = 0.2$, newcomers form approximately 8 intra-cluster and 2 cross-cluster edges on average. The observed mean of 1.8--1.9 cross-cluster edges per trial confirms this. The net modularity effect is negligible because degree 10 is tiny relative to graph size ($n=700$--$900$, $|E|\approx 50{,}000$).
+\paragraph{Decomposition of $\Delta Q$.} Modularity change depends on: (i) intra-cluster edges (positive contribution), (ii) cross-cluster edges (negative contribution), (iii) denominator shift (dilution). With edge noise $\eta = 0.2$, newcomers form approximately 8 intra-cluster and 2 cross-cluster edges on average. The observed mean of 1.8 to 1.9 cross-cluster edges per trial confirms this. The net modularity effect is negligible because degree 10 is tiny relative to graph size ($n=700$ to $900$, $|E|\approx 50{,}000$).
 
-\paragraph{Cross-Cluster Edges vs. $\Delta Q$.} Figure~\ref{fig:perturb-scatter} shows a clear negative correlation: more cross-cluster edges yield larger modularity decreases. However, even with 3 cross-cluster edges (maximum observed), $|\Delta Q| < 10^{-4}$---structurally insignificant.
+\paragraph{Cross-Cluster Edges vs. $\Delta Q$.} Figure~\ref{fig:perturb-scatter} shows a clear negative correlation: more cross-cluster edges yield larger modularity decreases. However, even with 3 cross-cluster edges (maximum observed), $|\Delta Q| < 10^{-4}$, which is structurally insignificant.
 
-\paragraph{Implications.} \textbf{Communities are robust to low-degree onboarding} under moderate homophily---individual newcomers don't fragment structure. However, \emph{batch onboarding} (many simultaneous newcomers) or adversarial actors could have cumulative effects worth investigating.
+\paragraph{Implications.} \textbf{Communities are robust to low-degree onboarding} under moderate homophily: individual newcomers don't fragment structure. However, \emph{batch onboarding} (many simultaneous newcomers) or adversarial actors could have cumulative effects worth investigating.
 
 \begin{figure}[t]
 \centering
@@ -725,9 +722,9 @@ Mean ACE$_{\text{attr}}$ & 0.055 \\
 \end{tabular}
 \end{table}
 
-\paragraph{Fragility at Low $m$.} At $m=3$, $\text{Fid}_- \approx 0.36$, indicating high fragility---removing the top causal edges drops prediction confidence by 36\%. Conversely, $\text{Fid}_+ \approx 0.89$ shows the top-3 edges alone are highly sufficient. The model relies heavily on sparse structural information.
+\paragraph{Fragility at Low $m$.} At $m=3$, $\text{Fid}_- \approx 0.36$, indicating high fragility: removing the top causal edges drops prediction confidence by 36\%. Conversely, $\text{Fid}_+ \approx 0.89$ shows the top-3 edges alone are highly sufficient. The model relies heavily on sparse structural information.
 
-\paragraph{Resilience at High $m$.} At $m=10$, $\text{Fid}_- < 0.02$, indicating resilience---no single edge set is critical. However, $\text{Fid}_+ \approx 0.89$ remains high, confirming that the core causal edges still capture the essential signal even when many alternatives exist.
+\paragraph{Resilience at High $m$.} At $m=10$, $\text{Fid}_- < 0.02$, indicating resilience: no single edge set is critical. However, $\text{Fid}_+ \approx 0.89$ remains high, confirming that the core causal edges still capture the essential signal even when many alternatives exist.
 
 \subsubsection{Causal Mechanism Breakdown}
 
@@ -747,7 +744,7 @@ Figure~\ref{fig:causal-mechanisms} shows the relative contribution of \emph{homo
 \label{fig:causal-mechanisms-reddit}
 \end{figure}
 
-\paragraph{Homophily Dominance.} Across experiments, the average homophily influence ($\max_v \text{ACE}_{do(e_v=\varnothing)}$) is approximately 0.10, while triadic closure influence (max synergy) averages 0.06. This indicates that \textbf{direct homophily}---the influence of single high-degree neighbors---is the primary causal mechanism.
+\paragraph{Homophily Dominance.} Across experiments, the average homophily influence ($\max_v \text{ACE}_{do(e_v=\varnothing)}$) is approximately 0.10, while triadic closure influence (max synergy) averages 0.06. This indicates that \textbf{direct homophily} (the influence of single high-degree neighbors) is the primary causal mechanism.
 
 \paragraph{Triadic Closure Effects.} While less dominant, triadic closure effects are detectable. In approximately 15\% of predictions, removing a pair of edges forming a triangle causes a greater confidence drop than removing either edge individually, indicating the model leverages triangle structure.
 
@@ -756,9 +753,9 @@ Figure~\ref{fig:causal-mechanisms} shows the relative contribution of \emph{homo
 We conduct a ``hard cold-start'' experiment where newcomer attributes are masked ($\mathbf{x}_{u^*} = \bar{\mathbf{x}}$), forcing the model to rely purely on topology. Key findings:
 
 \begin{enumerate}
-    \item \textbf{Accuracy Recovery:} Even without attributes, GraphSAGE achieves $>$90\% accuracy for $m \geq 7$, demonstrating effective topology-based inference.
-    \item \textbf{Structure Dominance:} $R_{S/A} \gg 1$ uniformly, confirming the model's ability to extract community signal from pure structure.
-    \item \textbf{Increased Fragility:} Without attribute fallback, $\text{Fid}_-$ increases at all $m$ values, as the model has no alternative signal source.
+    \item \textbf{Accuracy Recovery:} Even without attributes, GraphSAGE achieves 89 to 100\% accuracy for $m \geq 7$ on synthetic data, showing the model can infer community membership from topology alone.
+    \item \textbf{Structure Dominance:} $R_{S/A} \gg 1$ uniformly, confirming the model extracts community signal from structure when attributes are unavailable.
+    \item \textbf{Increased Fragility:} Without attribute fallback, $\text{Fid}_-$ increases, since the model has no backup signal if key edges are missing.
 \end{enumerate}
 
 % ----------------------------------------------------------
@@ -772,22 +769,22 @@ Attribute-based methods (centroid similarity) achieve perfect accuracy immediate
 
 The Reddit dataset provides crucial validation of our framework on a large-scale real-world social network. Key findings (Table~\ref{tab:accuracy-reddit}, Table~\ref{tab:fidelity-reddit}):
 
-\paragraph{Attribute Limitations in Real Networks.} Unlike synthetic datasets where centroid similarity achieves perfect accuracy, Reddit shows only 40--53\% accuracy for attribute-based methods. This reflects the challenge of classifying posts into 41 subreddits based solely on GloVe embeddings---many subreddits have overlapping vocabulary and topics. The $k$-NN attribute method (53--57\%) slightly outperforms centroid similarity, suggesting local density captures subtle distinctions that global means miss.
+\paragraph{Attributes Fail on Real Data.} On synthetic graphs, centroid similarity hits 100\% accuracy because we designed clean, separable clusters. Reddit is messier: only 40 to 53\% accuracy using GloVe embeddings. Why? r/gaming and r/games share vocabulary. Local $k$-NN (53 to 57\%) beats global centroids slightly, suggesting nuance matters.
 
-\paragraph{Structure Dominates in Complex Settings.} The causal analysis reveals striking structure dominance: 86.7\% of predictions are structure-dominant with mean ACE$_{\text{struct}} = 0.679$ compared to ACE$_{\text{attr}} = 0.055$ (Figure~\ref{fig:causal-crossover-reddit}). This indicates that user interaction patterns---who commented on what---provide far stronger community signal than post content alone.
+\paragraph{Structure Wins on Reddit.} 86.7\% of predictions rely more on network structure than attributes (mean ACE$_{\text{struct}} = 0.68$ vs. 0.06). Translation: \emph{who you interact with} matters more than \emph{what you post}.
 
-\paragraph{GNN Performance.} GraphSAGE achieves 86.7--93.3\% accuracy for $m \geq 5$ on Reddit, competitive with the neighbor-majority heuristic. The moderate fidelity- value (0.114) indicates that predictions are reasonably robust---no single edge is catastrophically important. This contrasts with synthetic datasets where fidelity- at low $m$ reaches 0.36.
+\paragraph{GNN Performance.} GraphSAGE hits 87 to 93\% accuracy on Reddit with just 5+ edges, matching simple neighbor voting. Fidelity- of 0.11 means predictions are robust: no single connection is make-or-break. Compare this to synthetic data at low $m$ (fidelity- = 0.36), where losing one edge can flip the prediction.
 
-\paragraph{Implications for Social Computing.} These findings suggest that onboarding systems for platforms like Reddit should prioritize capturing early user interactions over sophisticated content analysis. Even simple neighbor-majority voting achieves 80--93\% accuracy with just 3--5 observed connections.
+\paragraph{Implications for Social Computing.} These findings suggest that onboarding systems for platforms like Reddit should prioritize capturing early user interactions over sophisticated content analysis. Even simple neighbor-majority voting achieves 80 to 93\% accuracy with just 3 to 5 observed connections.
 
 \subsection{Edge Scarcity and the Cold-Start Problem}
-The steep gradient from $m=0$ to $m=5$ highlights cold-start severity: zero edges yields random guessing. Hybrid methods with attribute fallback are essential in early stages. Conversely, even one edge dramatically improves performance---soliciting initial connections is high-value. GraphSAGE shows similar patterns, achieving near-perfect accuracy once sufficient topological context exists ($m \geq 5$).
+The steep gradient from $m=0$ to $m=5$ highlights cold-start severity: zero edges yields random guessing. Hybrid methods with attribute fallback are essential in early stages. Conversely, even one edge dramatically improves performance. Soliciting initial connections is high-value. GraphSAGE shows similar patterns, achieving near-perfect accuracy once sufficient topological context exists ($m \geq 5$).
 
 \subsection{Causal Interpretability Insights}
 
 Our causal analysis reveals several insights not available from accuracy metrics alone:
 
-\paragraph{Fragility Diagnosis.} High Fidelity- at low $m$ indicates \emph{model fragility}---deployment in early cold-start phases carries risk of catastrophic failure if key edges are missing or misreported. This has implications for adversarial robustness.
+\paragraph{Fragility Diagnosis.} High Fidelity- at low $m$ indicates \emph{model fragility}: deployment in early cold-start phases carries risk of catastrophic failure if key edges are missing or misreported. This has implications for adversarial robustness.
 
 \paragraph{Mechanism Transparency.} Identifying homophily vs. triadic closure mechanisms provides semantic interpretability: ``This prediction is driven by connection to user X (a hub in cluster C)'' vs. ``This prediction is driven by the triangle formed with users X and Y.''
 
@@ -816,29 +813,21 @@ However, GNNExplainer can identify connected subgraphs, while our per-edge ACE s
 \section{Conclusion}
 % ----------------------------------------------------------
 
-We presented a comprehensive framework that treats newcomer onboarding jointly as an information-limited prediction problem, a localized perturbation event, and a causally-interpretable classification task. Through controlled experiments on two synthetic datasets (SBM baseline with 3 clusters, organization onboarding with 5 clusters) and the large-scale Reddit dataset (41 subreddits), we demonstrated:
+We developed a causal explanation framework for GNN-based newcomer onboarding and tested it on synthetic benchmarks and Reddit (232K nodes, 41 communities). Key findings:
 
 \begin{enumerate}
-    \item \textbf{Information Efficiency:} Just 3--5 observed edges suffice for 91--98\% accuracy on synthetic data using neighbor-based methods. On the challenging Reddit dataset with 41 classes, the same edge budget achieves 80--93\% accuracy. GraphSAGE achieves 83--93\% accuracy with the added benefit of inductive generalization.
+    \item \textbf{Information Efficiency:} Just 3 to 5 observed edges achieve 80 to 93\% accuracy. Neighbor-based methods work surprisingly well; GraphSAGE (87 to 93\% on Reddit) adds inductive generalization.
     
-    \item \textbf{Real-World Attribute Challenges:} While centroid similarity achieves perfect accuracy on well-separated synthetic clusters, Reddit experiments reveal fundamental limitations (40--53\% accuracy) when communities have overlapping semantics. Notably, $k$-NN outperforms centroid on Reddit, suggesting local density captures distinctions that global means miss.
+    \item \textbf{Attributes vs. Structure:} Synthetic: attributes win (perfect accuracy). Reddit: structure dominates (87\% of predictions structure-driven, 12:1 ACE ratio). Translation: interaction patterns matter more than content.
     
-    \item \textbf{Structure Dominance:} Causal analysis reveals consistent structure dominance across datasets. On synthetic data, $>$90\% of predictions are structure-dominant for $m \geq 5$. On Reddit, 86.7\% of predictions are structure-dominant with mean ACE$_{\text{struct}} = 0.679$ vs. ACE$_{\text{attr}} = 0.055$---a 12:1 ratio favoring topology.
+    \item \textbf{Community Resilience:} Individual newcomers barely dent community structure ($|\Delta Q| < 10^{-4}$). Networks are robust to one-at-a-time onboarding.
     
-    \item \textbf{Structural Resilience:} Low-degree onboarding has negligible modularity impact ($|\Delta Q| < 10^{-4}$), suggesting communities are robust to individual newcomers. Both synthetic datasets show mean $\Delta Q \approx -2 \times 10^{-5}$.
+    \item \textbf{Causal Mechanisms:} Our framework reveals \emph{why} predictions work. Homophily (connecting to hubs) dominates triadic closure. Fidelity metrics quantify fragility: low $m$ means brittle predictions (one edge matters); high $m$ means robustness.
     
-    \item \textbf{Causal Interpretability:} Our \emph{CausalGraphExplainer} provides the first causally-grounded explanation framework for inductive GNNs. We identify structure vs. attribute dominance, quantify model fragility via Fidelity- (mean 0.114 on Reddit, 0.10--0.15 on synthetic), and decompose predictions into homophily and triadic closure mechanisms.
-    
-    \item \textbf{Scalability:} Experiments on the Reddit dataset (232K nodes, 114M edges, 41 classes) demonstrate that our framework scales to real-world social networks while maintaining interpretability.
+    \item \textbf{Scalability:} The framework handles real-world graphs (114M edges) through batched perturbation, enabling real-time explanations at scale.
 \end{enumerate}
 
-\paragraph{Novelty and Contribution.} Our primary novelty lies in adapting the causal attribution framework of Chattopadhyay et al.~\cite{chattopadhyay2019neural}---originally designed for feedforward neural networks---to Graph Neural Networks. Key modifications include:
-\begin{itemize}
-    \item \textbf{Topological interventions:} Defining $do(\cdot)$ operations over graph structure (edge removal)
-    \item \textbf{Inductive setting:} Explaining predictions on unseen nodes (cold-start)
-    \item \textbf{Graph-specific mechanisms:} Identifying homophily and triadic closure as semantic causal mechanisms
-    \item \textbf{Efficient computation:} Batched perturbation for real-time explanation
-\end{itemize}
+\paragraph{What's New?} We adapted causal attribution~\cite{chattopadhyay2019neural} from feedforward nets to graphs. Key changes: (i) interventions on edges not neurons, (ii) inductive cold-start setting, (iii) semantic mechanisms (homophily, triadic closure), and (iv) batched implementation for speed.
 
 \paragraph{Future Work.} Key directions include:
 \begin{itemize}
